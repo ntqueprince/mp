@@ -2089,10 +2089,17 @@ function buildTwoWVideoInspection() {
 }
 /* ---------- 4W VIDEO INSPECTION ---------- */
 function buildVideoInspection() {
+  const s = appState.sectionSelections;
+  const reason = expandAbbreviations(appState.fieldValues.reinspectionReason || "");
+
   const parts = [
     "Greetings from PolicyBazaar.com!",
     "This is in reference to your request regarding your Car Insurance policy."
   ];
+
+  if (s.reinspection && reason.trim()) {
+    parts.push(`Note: We request you to upload the video again because ${reason.trim()}.`);
+  }
 
   parts.push(
     "Note: Please ensure that the CNG cylinder is clearly captured if your vehicle has an externally fitted CNG kit.",
