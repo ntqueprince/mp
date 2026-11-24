@@ -266,6 +266,7 @@ const mailTemplates = [
       greeting: true,
       reference: true,
       docRequestHeader: true,
+      documents: true,
       detailsSection: false
     }
   },
@@ -2099,6 +2100,10 @@ function buildVideoInspection() {
 
   if (s.reinspection && reason.trim()) {
     parts.push(`Note: We request you to upload the video again because ${reason.trim()}.`);
+  }
+
+  if (s.rcNote) {
+    parts.push("Note: Please ensure to clearly capture the RC (Registration Certificate) in the video. Alternatively, you may send a copy of the RC separately by replying to this email or on WhatsApp at 8506013131 from your registered mobile number.");
   }
 
   parts.push(
@@ -5897,6 +5902,7 @@ function selectTemplate(id) {
   if (tpl.category === "EMAIL") appState.emailFolderOpen = true;
   appState.fieldValues = {};
   appState.documents = [];
+  appState.nameCorrectionDocs = [];
   appState.manualText = "";
   appState.manualTextVisible = false;
   appState.manualPreviewOverride = null;
