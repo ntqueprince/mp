@@ -368,6 +368,20 @@ const mailTemplates = [
 
   /* ---------- INSURER PORTAL UPDATED ---------- */
   {
+    id: "pucc_status",
+    header: "PUCC STATUS",
+    description: "Explain PUCC status displayed in the app and direct customers to the official portal",
+    keywords: ["pucc", "puc", "pucc status", "puc status", "pollution certificate", "pollution under control"],
+    type: "fixed",
+    body: [
+      "Greetings from PolicyBazaar.com!",
+      "",
+      "This is in reference to your request regarding your vehicle's Pollution Under Control Certificate (PUCC).",
+      "",
+      "Your PUCC status may appear in the Policybazaar app for reference. Policybazaar does not issue, renew, or update PUCCs. Please check your vehicle's current PUCC status on the official PUCC portal."
+    ].join("\n")
+  },
+  {
     id: "insurer_portal_updated",
     header: "INSURER PORTAL UPDATED",
     description: "Informing customer that their policy is successfully updated on the insurer portal",
@@ -450,6 +464,14 @@ const mailTemplates = [
     keywords: ["cancellation", "cancel", "post issuance cancel", "post issuance cancellation", "post issunce cancel", "post issunce cancellation", "118", "alt policy", "alternate policy", "alternative policy", "alternative", "neft", "refund details", "bank details", "written consent", "cancelled cheque", "bank passbook", "package policy", "documents", "docs", "rc", "pyp", "aadhar", "pan", "dl", "noc", "cng"],
     type: "selectable",
     defaultSelections: { irdaiNote: false, consent: false, alternate: true, alternateMayBe: false, neft: false, documents: false, cancellationExactDate: true }
+  },
+
+  {
+    id: "duplicate_policy_cancellation",
+    header: "DUPLICATE POLICY CANCELLATION",
+    description: "Share the insurer's cancellation and refund update when two policies cover the same vehicle",
+    keywords: ["duplicate policy cancellation", "duplicate policy", "two policies", "same vehicle", "double insurance", "duplicate policy refund", "shriram"],
+    type: "dynamic"
   },
 
   /* ---------- 7. CHARGEBACK REVERSAL ---------- */
@@ -608,6 +630,20 @@ const mailTemplates = [
   },
 
   /* ---------- 12. PA NOMINEE ---------- */
+  {
+    id: "cpa_purchase",
+    header: "CPA PURCHASE",
+    description: "Share a purchase link for Compulsory Personal Accident cover",
+    keywords: ["cpa purchase", "cpa policy", "cpa link", "buy cpa", "compulsory personal accident cover"],
+    type: "fixed",
+    body: [
+      "Greetings from PolicyBazaar.com!",
+      "",
+      "This is with reference to your request for Compulsory Personal Accident (CPA) cover.",
+      "",
+      "You can purchase CPA cover using the link below. Charges apply."
+    ].join("\n")
+  },
   {
     id: "pa_nominee",
     header: "PA NOMINEE",
@@ -1167,6 +1203,7 @@ function buildPreview() {
       case "sf_payment": baseText = buildSF(); break;
       case "refund_done": baseText = buildRefund(); break;
       case "cancellation": baseText = buildCancellation(); break;
+      case "duplicate_policy_cancellation": baseText = buildDuplicatePolicyCancellation(); break;
       case "insured_person_change": baseText = buildInsuredPersonChange(); break;
       case "vahan_updated": baseText = buildVahanUpdated(); break;
       case "renewal_contact": baseText = buildRenewal(); break;
@@ -2136,6 +2173,23 @@ function buildVideoInspection() {
 }
 
 /* ---------- CANCELLATION ---------- */
+function buildDuplicatePolicyCancellation() {
+  const fields = appState.fieldValues;
+  const policyNo = (fields.duplicatePolicyNumber || "").trim() || "[POLICY NUMBER]";
+  const refund = formatIndianNumber(cleanAmount(fields.duplicatePolicyRefund));
+  const refundText = refund ? `₹${refund}` : "[REFUND AMOUNT]";
+
+  return [
+    "Greetings from PolicyBazaar.com!",
+    "",
+    "This is in reference to your request.",
+    "",
+    `Shriram has confirmed that your vehicle is already covered under Policy No. ${policyNo}. Since both policies cover the same vehicle, the insurer will cancel the policy purchased through PolicyBazaar.com.`,
+    "",
+    `You will receive a refund of ${refundText}.`
+  ].join("\n");
+}
+
 function buildCancellation() {
   const parts = [
     "Greetings from PolicyBazaar.com!"
@@ -2456,7 +2510,7 @@ function buildCompleteMismatch() {
       "",
       "This is in reference to your email regarding the Twowheeler Insurance policy.",
       "",
-      "We regret to inform you that a correction or cancellation cannot be processed due to a mismatch in the complete vehicle details, specifically the Registration No., Chassis No., and Engine No., as per the insurer's response."
+      "We regret to inform you that neither endorsement nor cancellation/refund can be processed, as the complete vehicle details (Registration, Chassis number, and Engine number) are mismatched. This indicates that the insurance does not belong to your vehicle's RC. To avoid any claim or traffic issues, we kindly advise you to book a new policy for your vehicle."
     ].join("\n");
   }
 
@@ -3041,6 +3095,12 @@ function renderControls() {
     case "sf_payment": renderSFControls(host); break;
     case "refund_done": renderRefundControls(host); break;
     case "cancellation": renderCancellationControls(host); break;
+    case "duplicate_policy_cancellation":
+      renderEmailFieldGroup(host, "Duplicate Policy Details", [
+        ["duplicatePolicyNumber", "Existing Policy Number", "Enter policy number"],
+        ["duplicatePolicyRefund", "Refund Amount (₹)", "Enter refund amount"]
+      ], appState.fieldValues);
+      break;
     case "insured_person_change": renderInsuredPersonChangeControls(host); break;
     case "vahan_updated": renderVahanUpdatedControls(host); break;
     case "renewal_contact": renderRenewalControls(host); break;
@@ -4818,7 +4878,7 @@ function renderCompleteMismatchControls(host) {
   const grp = createGroup("Options");
   grp.appendChild(createToggleRow(
     "Correction & Cancellation Not Possible",
-    "Show the insurer-response mail stating that neither correction nor cancellation can be processed",
+    "Show the email explaining that correction and cancellation cannot be processed because the policy details do not match the customer's RC",
     !!appState.sectionSelections.correctionCancellationNotPossible,
     val => {
       appState.sectionSelections.correctionCancellationNotPossible = val;
