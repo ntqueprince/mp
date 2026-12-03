@@ -21,10 +21,8 @@
           <h1>PB Mail Helper</h1>
           <span class="brand-sub">Fast insurance mail composer</span>
         </div>
-        <a href="https://vahan.parivahan.gov.in/nrservices/faces/user/citizen/citizenlogin.xhtml" target="_blank"
-          rel="noopener noreferrer" class="vahan-link-btn" title="Open VAHAN Portal" aria-label="Open VAHAN Portal">
-          🔗 Vahan
-        </a>
+        <button id="vahanBtn" class="vahan-link-btn vahan-picker-btn" type="button"
+          aria-haspopup="dialog" aria-controls="vahanDialog">🔗 Vahan</button>
         <button id="ownerDetailsBtn" class="vahan-link-btn owner-details-btn" type="button"
           title="Add new owner details">👤 New Owner Details</button>
         <a href="https://ntqueprince.github.io/ocr1/" target="_blank" rel="noopener noreferrer"
@@ -62,8 +60,13 @@
             d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 5 1.49-1.49-5-5Zm-6 0A4.5 4.5 0 1 1 14 9.5 4.51 4.51 0 0 1 9.5 14Z" />
         </svg>
         <input type="text" id="searchInput" placeholder="Search mail... e.g. RF, refund, vahan, inspection"
-          autocomplete="off" aria-label="Search mail templates" />
+          autocomplete="off" aria-label="Search mail templates" aria-describedby="searchShortcutHint" />
         <button id="clearSearchBtn" class="clear-search" aria-label="Clear search" style="display:none;">X</button>
+      </div>
+      <div class="shortcut-hints" role="group" aria-label="Keyboard shortcuts">
+        <span id="searchShortcutHint">Search <kbd>Space</kbd> twice</span>
+        <span>Copy Mail <kbd>C</kbd></span>
+        <span>Home <kbd>Esc</kbd></span>
       </div>
       <div id="resultsDropdown" class="results-dropdown" role="listbox" aria-label="Search results"></div>
     </section>
@@ -98,7 +101,8 @@
           <div class="preview-actions">
             <span class="preview-hint">Double-click to edit</span>
             <button id="resetTopBtn" class="btn ghost preview-reset-btn">Reset</button>
-            <button id="copyTopBtn" class="btn primary preview-copy-btn" disabled>Copy Mail</button>
+            <button id="copyTopBtn" class="btn primary preview-copy-btn" aria-keyshortcuts="C"
+              title="Copy Mail (press C)" disabled>Copy Mail</button>
             <button id="copySubjectBtn" class="btn ghost" disabled>Copy Subject</button>
           </div>
         </div>
@@ -133,6 +137,19 @@
 
   <!-- Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="vahanDialog" class="private-notes-dialog vahan-dialog" aria-labelledby="vahanTitle">
+    <div class="private-notes-head">
+      <h2 id="vahanTitle">Vahan Portal</h2>
+      <form method="dialog">
+        <button class="private-notes-close" type="submit" aria-label="Close Vahan portal choices">×</button>
+      </form>
+    </div>
+    <a class="private-note-row" href="https://services.parivahan.gov.in/ntr/#/knowurdetails/login"
+      target="_blank" rel="noopener noreferrer">New Vahan</a>
+    <a class="private-note-row" href="https://vahan.parivahan.gov.in/nrservices/faces/user/citizen/citizenlogin.xhtml"
+      target="_blank" rel="noopener noreferrer">Original Vahan</a>
+  </dialog>
 
   <!-- Private Notes (open with Ctrl + Alt + N) -->
   <div id="privateNotesModal" class="private-notes-modal" aria-hidden="true">
