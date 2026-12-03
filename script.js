@@ -6099,6 +6099,8 @@ function setCopyButtonsCopied(copied) {
 /* =========================================================
    COPY LOGIC
    ========================================================= */
+let copyMailFeedbackTimeout;
+
 async function copyMail() {
   const card = document.getElementById("previewCard");
   // Normal previews may include visual-only badges, so copy from the raw builder.
@@ -6135,7 +6137,8 @@ async function copyMail() {
   if (success) {
     setCopyButtonsCopied(true);
     showToast("Mail copied to clipboard", "success");
-    setTimeout(() => setCopyButtonsCopied(false), 1500);
+    clearTimeout(copyMailFeedbackTimeout);
+    copyMailFeedbackTimeout = setTimeout(() => setCopyButtonsCopied(false), 1500);
   } else {
     showToast("Unable to copy. Please select & copy manually.", "error");
   }
@@ -6221,9 +6224,10 @@ function resetTemplate() {
 function returnToMailSearch() {
   appState.activeTemplateId = null;
   appState.emailFolderOpen = false;
-  document.getElementById("previewCard").textContent = "";
-  setCopyButtonsDisabled(true);
+  appState.previewEditing = false;
+  document.getElementById("previewCard").setAttribute("contenteditable", "false");
   renderControls();
+  updatePreview();
   document.getElementById("searchInput").focus();
 }
 
@@ -6645,7 +6649,7 @@ async function copyOwnerDetails() {
 
 const BAJAJ_CREDENTIALS = {
   id: "operation.policybazar01@general.bajajgeneral.com",
-  word: "Pk@74085497576"
+  word: "Pk@740854975761"
 };
 
 async function copyBajajPortalId() {
@@ -6722,19 +6726,25 @@ function init() {
       cards[idx].classList.add("highlighted");
       cards[idx].scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter") {
-      if (highlighted) {
+      if (highlighted && dd.classList.contains("visible") && !e.isComposing) {
         e.preventDefault();
         selectTemplate(highlighted.dataset.tplId);
+        searchInput.blur();
       }
     } else if (e.key === "Escape") {
+      e.preventDefault();
       dd.classList.remove("visible");
       searchInput.blur();
     }
   });
-  clearBtn.addEventListener("click", () => {
+  const clearSearch = () => {
     searchInput.value = "";
+    appState.searchQuery = "";
     clearBtn.style.display = "none";
-    document.getElementById("resultsDropdown").classList.remove("visible");
+    showResults("");
+  };
+  clearBtn.addEventListener("click", () => {
+    clearSearch();
     searchInput.focus();
   });
 
@@ -6750,9 +6760,15 @@ function init() {
   document.getElementById("hideBtn").addEventListener("click", hideToMini);
   document.getElementById("closeBtn").addEventListener("click", closeApp);
 
+  const vahanDialog = document.getElementById("vahanDialog");
+  document.getElementById("vahanBtn").addEventListener("click", () => vahanDialog.showModal());
+  vahanDialog.addEventListener("click", e => {
+    if (e.target.closest("a")) vahanDialog.close();
+  });
+
   // Click the blue header to return to the main mail-search page.
   document.getElementById("appHeader").addEventListener("click", e => {
-    if (appState.isFloating || e.target.closest(".header-actions") || e.target.closest("#privateNotesTrigger") || e.target.closest("#ownerDetailsBtn")) return;
+    if (appState.isFloating || e.target.closest(".header-actions, #privateNotesTrigger, #ownerDetailsBtn, #vahanBtn")) return;
     returnToMailSearch();
   });
 
@@ -6763,7 +6779,8 @@ function init() {
   document.getElementById("resetBtn").addEventListener("click", resetTemplate);
   document.getElementById("resetTopBtn").addEventListener("click", resetTemplate);
   document.getElementById("copyBtn").addEventListener("click", copyMail);
-  document.getElementById("copyTopBtn").addEventListener("click", copyMail);
+  const copyTopBtn = document.getElementById("copyTopBtn");
+  copyTopBtn.addEventListener("click", copyMail);
   document.getElementById("copySubjectBtn").addEventListener("click", copyDoubleDeductionSubject);
 
   // Private notes (Ctrl + Alt + N)
@@ -6879,10 +6896,73 @@ function init() {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); reopenApp(); }
   });
 
-  // Keyboard: Ctrl+F focuses search
+  // Keyboard shortcuts
+  const focusSearch = () => {
+    searchInput.focus();
+    searchInput.select();
+  };
+  const doubleSpaceDelay = 400;
+  const doubleAltDelay = 800;
+  let lastSpaceAt = -Infinity;
+  let lastAltPressAt = -Infinity;
+  let suppressAltRelease = false;
+  const isAltKey = e => e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight";
+  const resetAltShortcut = () => {
+    lastAltPressAt = -Infinity;
+    suppressAltRelease = false;
+  };
+  const resetShortcutGestures = () => {
+    lastSpaceAt = -Infinity;
+    resetAltShortcut();
+  };
+  document.addEventListener("pointerdown", resetShortcutGestures);
+  document.addEventListener("focusin", resetShortcutGestures);
+  window.addEventListener("blur", resetShortcutGestures);
+
+  const mailShortcutsAvailable = () => {
+    const shell = document.getElementById("appShell");
+    return shell && shell.style.display !== "none" && !ownerDetailsModal.classList.contains("open") &&
+      !privateNotesModal.classList.contains("open") && !document.getElementById("emailFolderModal");
+  };
+  const goHome = () => {
+    clearSearch();
+    returnToMailSearch();
+    document.getElementById("controlsPane").scrollTop = 0;
+    window.scrollTo(0, 0);
+  };
+  document.addEventListener("keyup", e => {
+    if (!suppressAltRelease || !isAltKey(e)) return;
+    suppressAltRelease = false;
+    e.preventDefault();
+  });
+
   document.addEventListener("keydown", e => {
-    if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "n") {
+    const previousSpaceAt = lastSpaceAt;
+    if (!e.repeat) lastSpaceAt = -Infinity;
+    if (vahanDialog.open) return;
+    const altGraph = e.key === "AltGraph" || e.getModifierState("AltGraph");
+    const unavailable = e.defaultPrevented || e.isComposing || altGraph;
+    const ctrlAlt = e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey;
+    if (!unavailable && isAltKey(e) && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+        appState.activeTemplateId && mailShortcutsAvailable()) {
       e.preventDefault();
+      if (e.repeat) return;
+      if (e.timeStamp - lastAltPressAt <= doubleAltDelay) {
+        resetAltShortcut();
+        goHome();
+      } else {
+        lastAltPressAt = e.timeStamp;
+      }
+      suppressAltRelease = true;
+      return;
+    }
+    resetAltShortcut();
+    if (unavailable) return;
+
+    const key = e.key.toLowerCase();
+    if (ctrlAlt && key === "n") {
+      e.preventDefault();
+      if (e.repeat) return;
       if (privateNotesModal.classList.contains("open")) {
         closePrivateNotes();
       } else {
@@ -6890,15 +6970,10 @@ function init() {
       }
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
-      const shell = document.getElementById("appShell");
-      if (shell.style.display !== "none") {
-        e.preventDefault();
-        searchInput.focus();
-        searchInput.select();
-      }
-    }
-    if (e.key === "Escape") {
+    const unmodified = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+    const target = e.target;
+    const editing = target.isContentEditable || target.closest?.("input, textarea, select, [role='textbox']");
+    if (key === "escape") {
       if (ownerDetailsModal.classList.contains("open")) {
         closeOwnerDetails();
         return;
@@ -6907,8 +6982,32 @@ function init() {
         closePrivateNotes();
         return;
       }
-      const dd = document.getElementById("resultsDropdown");
-      if (dd.classList.contains("visible")) dd.classList.remove("visible");
+      const results = document.getElementById("resultsDropdown");
+      if (results.classList.contains("visible")) {
+        results.classList.remove("visible");
+      } else if (unmodified && !e.repeat && !editing && appState.activeTemplateId && mailShortcutsAvailable()) {
+        e.preventDefault();
+        goHome();
+      }
+      return;
+    }
+
+    if (!mailShortcutsAvailable()) return;
+
+    if (key === "c" && unmodified && !e.repeat && !editing && !copyTopBtn.disabled) {
+      e.preventDefault();
+      copyMail();
+    } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === "f") {
+      e.preventDefault();
+      focusSearch();
+    } else if (key === " " && unmodified && !e.repeat) {
+      if (editing || target.closest?.("button, a, [role='button']")) return;
+      if (e.timeStamp - previousSpaceAt <= doubleSpaceDelay) {
+        e.preventDefault();
+        focusSearch();
+      } else {
+        lastSpaceAt = e.timeStamp;
+      }
     }
   });
 
