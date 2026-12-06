@@ -1185,6 +1185,17 @@ function buildPreview() {
   let baseText = "";
   if (tpl.type === "fixed") {
     baseText = tpl.body;
+    if (tpl.id === "unnamed_passenger_cover") {
+      const s = appState.sectionSelections;
+      const docDetails = buildDocumentsAndDetailsText({
+        includeDocs: s.documents,
+        includeDetails: s.details,
+        formattedDocs: getFormattedDocuments(),
+        detailsText: appState.manualText,
+        proposalFormNote: true
+      });
+      baseText = [baseText, ...docDetails].join("\n\n");
+    }
   } else {
     switch (tpl.id) {
       case "blank_mail": baseText = buildBlankMail(); break;
@@ -3074,6 +3085,12 @@ function renderControls() {
     info.className = "control-group";
     info.innerHTML = `<div class="ctrl-label">Info</div><div style="font-size:12.5px;color:var(--text-soft);">This is a fixed template. Preview the mail on the right and click <b>Copy Mail</b>.</div>`;
     host.appendChild(info);
+    if (tpl.id === "unnamed_passenger_cover") {
+      const docGrp = createGroup("📄 Documents & Details");
+      renderDocumentsAndDetailsControls(docGrp);
+      host.appendChild(docGrp);
+      if (appState.sectionSelections.documents) wireDocInputEvents();
+    }
     renderExtraNoteControls(host);
     return;
   }
