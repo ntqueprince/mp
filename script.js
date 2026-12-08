@@ -6666,7 +6666,7 @@ async function copyOwnerDetails() {
 
 const BAJAJ_CREDENTIALS = {
   id: "operation.policybazar01@general.bajajgeneral.com",
-  word: "Pk@740854975761"
+  word: "Prince@123"
 };
 
 async function copyBajajPortalId() {
