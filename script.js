@@ -686,15 +686,13 @@ const mailTemplates = [
   {
     id: "digilocker",
     header: "DIGILOCKER UPDATE",
-    description: "Policy active but external DigiLocker update issue",
-    keywords: ["digilocker", "digi locker", "dig locker", "policy active valid", "active policy", "third party website", "third party platform", "digilocker update", "digi locker update", "policy not showing digilocker", "policy missing digilocker"],
-    type: "fixed",
+    description: "Policy details on DigiLocker or another third-party platform",
+    keywords: ["digilocker", "digi locker", "dig locker", "carinfo", "car info", "policy active valid", "active policy", "third party website", "third party platform", "digilocker update", "digi locker update", "policy not showing digilocker", "policy missing digilocker"],
+    type: "dynamic",
     body: [
       "Greetings from PolicyBazaar.com!",
       "",
       "This is with reference to your request.",
-      "",
-      "We would like to inform you that the attached insurance policy is active and valid.",
       "",
       "Please note that we do not have a provision to update or modify policy details on third-party platforms such as DigiLocker. Therefore, for any concern related to the display, availability, or update of policy details on DigiLocker, we request you to kindly contact DigiLocker Support for further assistance."
     ].join("\n")
@@ -963,9 +961,9 @@ const mailTemplates = [
       "",
       "This is with reference to your request.",
       "",
-      "We would like to inform you that Zero Depreciation cover is included in your policy and is mentioned as \"Eco Assure - Repair Protection\".",
+      "We would like to inform you that the Zero Depreciation cover is included in your policy and is referred to as \"Eco Assure - Repair Protection\".",
       "",
-      "Please note that the Eco Repair cover is applicable only at Bajaj General Preferred Repair Workshops.",
+      "Please note that the Eco Repair cover is applicable only at Bajaj General Preferred Repair Workshops with refurbished parts.",
       "",
       "For any further service-related assistance, you may contact our service team at 1800-258-5970 or write to us at CARE@POLICYBAZAAR.COM.",
       "",
@@ -1199,6 +1197,12 @@ function buildPreview() {
   } else {
     switch (tpl.id) {
       case "blank_mail": baseText = buildBlankMail(); break;
+      case "digilocker": {
+        const { useCustomPlatform, platformName } = appState.fieldValues;
+        const customName = useCustomPlatform ? platformName?.trim() : "";
+        baseText = customName ? tpl.body.replaceAll("DigiLocker", () => customName) : tpl.body;
+        break;
+      }
       case "national_double_deduction_email": baseText = buildNationalDoubleDeductionEmail(); break;
       case "four_w_order_id_email": baseText = buildFourWOrderIdEmail(); break;
       case "sbi_policy_issuance_email": baseText = buildSbiPolicyIssuanceEmail(); break;
@@ -3041,9 +3045,13 @@ function buildTatAlreadyShared() {
     "",
     "This is with reference to your request.",
     "",
-    "Thank you for sharing the requested requirements.",
+    mode === "no_customer_pendency"
+      ? "Your request is currently being processed. We do not need any further documents or information from you at this time."
+      : "Thank you for sharing the requested requirements.",
     "",
-    "We would like to inform you that we have forwarded your request to the insurance company for processing.",
+    mode === "no_customer_pendency"
+      ? "In case any additional requirements arise, we will inform you accordingly."
+      : "We would like to inform you that we have forwarded your request to the insurance company for processing.",
     "",
     "Request you to kindly allow us time until the completion of the Turnaround Time (TAT) shared in our earlier communication to share the status update.",
     "",
@@ -3097,6 +3105,7 @@ function renderControls() {
 
   switch (tpl.id) {
     case "blank_mail": renderBlankMailControls(host); break;
+    case "digilocker": renderDigiLockerControls(host); break;
     case "national_double_deduction_email": renderNationalDoubleDeductionControls(host); break;
     case "four_w_order_id_email": renderFourWOrderIdControls(host); break;
     case "sbi_policy_issuance_email": renderSbiPolicyIssuanceControls(host); break;
@@ -3142,6 +3151,33 @@ function renderControls() {
   }
 
   renderExtraNoteControls(host);
+}
+
+function renderDigiLockerControls(host) {
+  const fields = appState.fieldValues;
+  const group = createGroup("Platform");
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "text-input";
+  input.placeholder = "e.g. CarInfo";
+  input.setAttribute("aria-label", "Platform name");
+  input.value = fields.platformName || "";
+  input.hidden = !fields.useCustomPlatform;
+  input.addEventListener("input", () => {
+    fields.platformName = input.value;
+    updatePreview();
+  });
+
+  const toggle = createToggleRow("Use a different platform", "Default: DigiLocker", fields.useCustomPlatform, enabled => {
+    fields.useCustomPlatform = enabled;
+    input.hidden = !enabled;
+    if (enabled) input.focus();
+    updatePreview();
+  });
+  toggle.querySelector("input").setAttribute("aria-label", "Use a different platform");
+  group.appendChild(toggle);
+  group.appendChild(input);
+  host.appendChild(group);
 }
 
 function renderExtraNoteControls(host) {
@@ -4627,6 +4663,19 @@ function renderTatAlreadySharedControls(host) {
   chipWrap.appendChild(optDocs);
   chipWrap.appendChild(optExp);
   modeGrp.appendChild(chipWrap);
+  const toggle = createToggleRow(
+    "No Customer Pendency",
+    "No further documents or information needed from the customer",
+    currentMode === "no_customer_pendency",
+    enabled => {
+      s.mailMode = enabled ? "no_customer_pendency" : "docs_received";
+      renderControls();
+      updatePreview();
+    }
+  );
+  toggle.style.marginTop = "12px";
+  toggle.querySelector("input").setAttribute("aria-label", "No Customer Pendency");
+  modeGrp.appendChild(toggle);
   host.appendChild(modeGrp);
 }
 
