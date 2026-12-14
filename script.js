@@ -629,6 +629,13 @@ const mailTemplates = [
     defaultSelections: { screenshot: true }
   },
 
+  {
+    id: "send_document",
+    header: "SEND DOCUMENT",
+    description: "Share an attached document with the customer",
+    keywords: ["send document", "send doc", "attachment", "attach document", "please find attached", "please find an attachment", "share document", "send file"],
+    type: "dynamic"
+  },
   /* ---------- 12. PA NOMINEE ---------- */
   {
     id: "cpa_purchase",
@@ -642,6 +649,20 @@ const mailTemplates = [
       "This is with reference to your request for Compulsory Personal Accident (CPA) cover.",
       "",
       "You can purchase CPA cover using the link below. Charges apply."
+    ].join("\n")
+  },
+  {
+    id: "cpa_already_purchased",
+    header: "CPA ALREADY PURCHASED",
+    description: "Confirm the existing CPA purchase and attach the policy copy before sending",
+    keywords: ["cpa already purchased", "cpa copy", "cpa policy copy", "cpa purchased", "already bought cpa", "existing cpa"],
+    type: "fixed",
+    body: [
+      "Greetings from PolicyBazaar.com!",
+      "",
+      "You have already taken Compulsory Personal Accident (CPA) cover.",
+      "",
+      "Please find attached a copy of your CPA policy for your reference."
     ].join("\n")
   },
   {
@@ -1197,6 +1218,14 @@ function buildPreview() {
   } else {
     switch (tpl.id) {
       case "blank_mail": baseText = buildBlankMail(); break;
+      case "send_document": {
+        const { showDocumentName, documentName } = appState.fieldValues;
+        const name = showDocumentName === false ? "" : documentName?.trim();
+        baseText = "Greetings from PolicyBazaar.com!\n\n" + (name
+          ? `Please find your ${name} attached for your reference.`
+          : "Please find the attached document for your reference.");
+        break;
+      }
       case "digilocker": {
         const { useCustomPlatform, platformName } = appState.fieldValues;
         const customName = useCustomPlatform ? platformName?.trim() : "";
@@ -2067,10 +2096,6 @@ function buildOwnershipTransfer() {
       "\u2022 Exact spelling of the Insured's Name to be corrected"
     );
   } else {
-    parts.push(
-      "We would like to inform you that we have forwarded your request to the insurance company."
-    );
-
     const formattedDocs = getFormattedDocuments();
     if (formattedDocs.length > 0) {
       let docBlock = "To proceed further, we kindly request you to share the following documents:\n";
@@ -3105,6 +3130,7 @@ function renderControls() {
 
   switch (tpl.id) {
     case "blank_mail": renderBlankMailControls(host); break;
+    case "send_document": renderSendDocumentControls(host); break;
     case "digilocker": renderDigiLockerControls(host); break;
     case "national_double_deduction_email": renderNationalDoubleDeductionControls(host); break;
     case "four_w_order_id_email": renderFourWOrderIdControls(host); break;
@@ -3151,6 +3177,51 @@ function renderControls() {
   }
 
   renderExtraNoteControls(host);
+}
+
+const attachmentNames = ["NCB Certificate", "NCB Confirmation", "CPA"];
+
+function renderSendDocumentControls(host) {
+  const fields = appState.fieldValues;
+  const group = createGroup("Attachment");
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "text-input";
+  input.placeholder = "Type a document name";
+  const suggestions = document.createElement("div");
+  suggestions.className = "attachment-suggestions";
+  for (const name of attachmentNames) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "chip-opt";
+    option.textContent = name;
+    option.addEventListener("click", () => {
+      input.value = name;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+    });
+    suggestions.appendChild(option);
+  }
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", "Document name");
+  input.value = fields.documentName || "";
+  input.hidden = fields.showDocumentName === false;
+  suggestions.hidden = input.hidden;
+  input.addEventListener("input", () => {
+    fields.documentName = input.value;
+    updatePreview();
+  });
+  const toggle = createToggleRow("Include document name", "Attach the file before sending.", !input.hidden, enabled => {
+    fields.showDocumentName = enabled;
+    input.hidden = !enabled;
+    suggestions.hidden = !enabled;
+    if (enabled) input.focus();
+    updatePreview();
+  });
+  group.appendChild(toggle);
+  group.appendChild(input);
+  group.appendChild(suggestions);
+  host.appendChild(group);
 }
 
 function renderDigiLockerControls(host) {
