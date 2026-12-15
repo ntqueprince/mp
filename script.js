@@ -1587,16 +1587,15 @@ function buildGatepassNationalCancellation() {
       );
     } else if (gpStatus === "ask_gp") {
       parts.push(
-        "Since your alternate policy start date differs from the old policy date, the insurer will assume the vehicle was delivered under the old policy, which will result in the following deductions:",
-        "\u2022 \u20B9118 administrative fee\n\u2022 1 year of third-party premium\n\u2022 Approximately 20% of the own damage premium",
-        "To avoid these deductions, please share a copy of the Gate Pass (or delivery receipt) reflecting that the vehicle was delivered on the new policy date. If the gate pass reflects the old date or is not provided, the above deductions will apply.",
+        "An administrative fee of \u20B9118 will be deducted from your refund. Since the two policies have different start dates, certain additional deductions may also apply.",
+        "To avoid these additional deductions, please share a copy of the gate pass or delivery receipt showing that the vehicle was delivered on the start date of the new policy.",
         "Please share the gate pass or confirm if we should proceed with the deductions."
       );
     } else {
       // not_provided or old date gatepass
       parts.push(
-        "As per the latest update from the insurer, since the alternate policy start date differs and the gate pass reflects the old policy date (or has not been provided), it is considered that the vehicle was delivered under the coverage of the old policy. Therefore, the following deductions will apply:",
-        "\u2022 \u20B9118 administrative fee\n\u2022 1 year of third-party premium\n\u2022 Approximately 20% of the own damage premium",
+        "The two policies have different start dates, and the gate pass either shows the old policy date or has not been provided. The insurer therefore considers the vehicle to have been delivered under the old policy.",
+        "An administrative fee of \u20B9118 and certain additional deductions will apply to your refund.",
         "Please confirm to proceed with this adjustment."
       );
     }
