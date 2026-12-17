@@ -556,6 +556,19 @@ const mailTemplates = [
       "We request you to kindly share the suitable timing to connect with you on your pending concern. Alternatively, you can also reach us at 1800-258-5970."
     ].join("\n")
   },
+  /* ---------- POLICY NOT VISIBLE ---------- */
+  {
+    id: "policy_registered_mobile_login",
+    header: "POLICY NOT VISIBLE - REGISTERED MOBILE LOGIN",
+    description: "View policy details using the mobile number registered for that policy",
+    keywords: ["login", "log in", "registered mobile", "registered mobile number", "registered number", "rmn", "policy details", "policy not showing", "policy not visible", "policy missing", "wrong number", "different mobile number", "other number", "policy nahi dikh rahi"],
+    type: "fixed",
+    body: [
+      "Greetings from PolicyBazaar.com!",
+      "",
+      "We request you to kindly log in using your registered mobile number to access your policy details."
+    ].join("\n")
+  },
   /* ---------- SHARE YOUR CONCERN ---------- */
   {
     id: "share_your_concern",
