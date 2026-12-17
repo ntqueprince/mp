@@ -332,6 +332,17 @@ const mailTemplates = [
     ].join("\n")
   },
 
+  /* ---------- BAJAJ NCB CERTIFICATE ---------- */
+  {
+    id: "bajaj_ncb_certificate",
+    header: "BAJAJ NCB CERTIFICATE",
+    description: "Request documents for a Bajaj No Claim Bonus certificate",
+    keywords: ["bajaj ncb", "ncb certificate", "bajaj ncb certificate", "ncb retention", "ncb recovery", "ncb transfer", "no claim bonus certificate", "ncb documents"],
+    type: "selectable",
+    defaultSelections: {
+      vehicle: "sold", policy: "ask", tat: true, charges: true
+    }
+  },
   /* ---------- NCB CONFIRMATION RECEIVED ---------- */
   {
     id: "ncb_received",
@@ -1254,6 +1265,7 @@ function buildPreview() {
       case "double_deduction_email": baseText = buildDoubleDeductionEmail(); break;
       case "excess_amount_email": baseText = buildExcessAmountEmail(); break;
       case "docs_only": baseText = buildDocsOnly(); break;
+      case "bajaj_ncb_certificate": baseText = buildBajajNcbCertificate(); break;
       case "gatepass_national_cancellation": baseText = buildGatepassNationalCancellation(); break;
       case "docs_required": baseText = buildDocsRequired(); break;
       case "rf": baseText = buildRF(); break;
@@ -1442,8 +1454,8 @@ function buildBajajExcessRefundEmail() {
 function buildNationalExcessRefundEmail() {
   const f = appState.fieldValues;
   const amount = (f.neAmount || "").trim();
-  const premium = (f.nePremium || "").trim();
-  const totalPremium = (f.neTotalPremium || "").trim();
+  const premium = refundInputText(f.nePremium);
+  const totalPremium = refundInputText(f.neTotalPremium);
   const orderNo = (f.neOrderNo || "").trim();
   const settlementDate = (f.neSettlementDate || "").trim();
   const utr = (f.neUtr || "").trim();
@@ -1614,6 +1626,45 @@ function buildGatepassNationalCancellation() {
     }
   }
 
+  return parts.join("\n\n");
+}
+
+/* ---------- BAJAJ NCB CERTIFICATE ---------- */
+function buildBajajNcbCertificate() {
+  const { vehicle, policy, tat, charges } = appState.sectionSelections;
+  const parts = ["Greetings from PolicyBazaar.com!"];
+  const request = "For your No Claim Bonus (NCB) certificate, please share ";
+  const rc = "a copy of your vehicle's Registration Certificate (RC)";
+  const cancellation = "On cancellation, the insurer will refund the Own Damage (OD) premium after deducting a certain amount as per policy usage, and retain the Third-Party (TP) premium.";
+  const continuation = "The insurer will recover the NCB discount and require a vehicle inspection.";
+
+  const cancelling = vehicle === "sold" && policy === "cancel";
+  if (vehicle !== "sold") {
+    parts.push(request + rc + ", a vehicle video and your written request for the certificate.");
+    parts.push("A vehicle video is required, and you will need to pay the NCB recovery amount as the insurer will recover the NCB discount and require a vehicle inspection.");
+  } else if (cancelling) {
+    parts.push(request + rc + ", the sale letter (required for policy cancellation) and a cancellation declaration.");
+    parts.push(cancellation);
+  } else {
+    parts.push(request + rc + " and the sale letter (required for policy cancellation).");
+    if (policy === "ask") {
+      parts.push("Please confirm whether you wish to cancel or continue your policy.\n" +
+        "• Cancel – Please also share a cancellation declaration. " + cancellation +
+        "\n• Continue – " + continuation);
+    } else {
+      parts.push(continuation);
+    }
+  }
+  parts.push("(Sell letter will be required in case of OT)");
+
+  const notes = [];
+  if (charges) {
+    notes.push(cancelling
+      ? "Charges or deductions may apply, and the insurer may require a vehicle inspection."
+      : "Charges or deductions may apply.");
+  }
+  if (tat) notes.push("Processing may take up to 10 days.");
+  if (notes.length) parts.push(notes.join(" "));
   return parts.join("\n\n");
 }
 
@@ -3128,7 +3179,7 @@ function renderControls() {
   if (tpl.type === "fixed") {
     const info = document.createElement("div");
     info.className = "control-group";
-    info.innerHTML = `<div class="ctrl-label">Info</div><div style="font-size:12.5px;color:var(--text-soft);">This is a fixed template. Preview the mail on the right and click <b>Copy Mail</b>.</div>`;
+    info.innerHTML = `<div class="ctrl-label">Auto-copy</div><div style="font-size:12.5px;color:var(--text-soft);">The mail copies automatically when opened or edited. Use <b>Copy Mail</b> to copy it again.</div>`;
     host.appendChild(info);
     if (tpl.id === "unnamed_passenger_cover") {
       const docGrp = createGroup("📄 Documents & Details");
@@ -3153,6 +3204,7 @@ function renderControls() {
     case "double_deduction_email": renderDoubleDeductionEmailControls(host); break;
     case "excess_amount_email": renderExcessAmountEmailControls(host); break;
     case "docs_only": renderDocsOnlyControls(host); break;
+    case "bajaj_ncb_certificate": renderBajajNcbControls(host); break;
     case "gatepass_national_cancellation": renderGatepassNationalCancellationControls(host); break;
     case "docs_required": renderDocsRequiredControls(host); break;
     case "rf": renderRFControls(host); break;
@@ -3383,42 +3435,20 @@ function renderSbiPolicyIssuanceControls(host) {
 }
 
 function renderBajajExcessRefundControls(host) {
-  const f = appState.fieldValues;
-  const grp = createGroup("Bajaj Excess Refund Details");
-  const fields = [
-    ["bjTo", "To / Name", "e.g. Shweta"],
+  renderEmailFieldGroup(host, "Bajaj Excess Refund Details", [
+    ["bjTo", "To / Name", "e.g. Shweta", "Shweta"],
     ["bjPolicyNumber", "Policy Number", "Enter policy number"],
     ["bjVehicleNumber", "Vehicle Number", "e.g. DL01AB1234"],
-    ["bjAmount", "Excess Amount", "e.g. 568"],
+    { refundPrefix: "bj", label: "Excess Amount" },
     ["bjBookingId", "Booking ID", "Enter booking ID"],
     ["bjSignature", "Your Name", "Shivang Jaiswal"]
-  ];
-  fields.forEach(([key, label, placeholder]) => {
-    const lbl = document.createElement("label");
-    lbl.className = "ctrl-label";
-    lbl.style.marginTop = "10px";
-    lbl.textContent = label;
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "text-input";
-    input.placeholder = placeholder;
-    input.value = f[key] || (key === "bjTo" ? "Shweta" : key === "bjSignature" ? "Shivang Jaiswal" : "");
-    input.addEventListener("input", () => {
-      f[key] = input.value;
-      updatePreview();
-    });
-    grp.appendChild(lbl);
-    grp.appendChild(input);
-  });
-  host.appendChild(grp);
+  ], appState.fieldValues);
 }
 
 function renderNationalExcessRefundControls(host) {
   const f = appState.fieldValues;
   renderEmailFieldGroup(host, "National Excess Refund Details", [
-    ["neAmount", "Excess Refund Amount", "e.g. 163"],
-    ["nePremium", "Policy Premium", "e.g. 8900"],
-    ["neTotalPremium", "Total Premium Paid", "e.g. 9063"],
+    { refundPrefix: "ne", label: "Excess Refund Amount" },
     ["neOrderNo", "Order No.", "Enter order number"],
     ["neSettlementDate", "Settlement Date", "e.g. 11-Aug-2026"],
     ["neUtr", "UTR No.", "Enter UTR number"],
@@ -3438,9 +3468,83 @@ function renderBajajDoubleDeductionControls(host) {
   ], f);
 }
 
+// Calculate in whole paise so subtracting decimal amounts stays exact.
+function parsePaise(raw) {
+  const value = raw.trim().replace(/^(?:₹|rs\.?|inr)\s*/i, "").replace(/\s*\/-$/, "");
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d{0,2})?$/.test(value)) return null;
+  const [rupees, fraction = ""] = value.replace(/,/g, "").split(".");
+  const paise = Number(rupees + fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(paise) ? paise : null;
+}
+
+function rupeesFromPaise(paise) {
+  const fraction = paise % 100;
+  return String(Math.floor(paise / 100)) + (fraction ? "." + String(fraction).padStart(2, "0") : "");
+}
+
+function refundInputText(raw) {
+  const paise = parsePaise(raw || "");
+  return paise === null ? "" : rupeesFromPaise(paise);
+}
+
+function renderRefundCalculator(group, prefix, label, values) {
+  const row = document.createElement("div");
+  row.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:0 10px";
+  group.appendChild(row);
+  function field(parent, key, caption, placeholder) {
+    const box = document.createElement("div");
+    const lbl = document.createElement("label");
+    lbl.className = "ctrl-label";
+    lbl.style.marginTop = "10px";
+    lbl.textContent = caption;
+    const input = document.createElement("input");
+    input.id = lbl.htmlFor = prefix + key;
+    input.className = "text-input";
+    input.inputMode = "decimal";
+    input.placeholder = placeholder;
+    input.value = values[input.id] || "";
+    box.append(lbl, input);
+    parent.appendChild(box);
+    return input;
+  }
+  const paid = field(row, "TotalPremium", "Total Premium Paid", "e.g. 9063");
+  const premium = field(row, "Premium", "Policy Premium", "e.g. 8900");
+  const excess = field(group, "Amount", label + " (auto)", "Paid minus policy premium");
+  excess.readOnly = true;
+  excess.style.cssText = "background:var(--blue-soft);color:var(--navy);font-weight:600";
+  const hint = document.createElement("div");
+  hint.setAttribute("role", "status");
+  hint.style.cssText = "font-size:12px;color:var(--danger)";
+  group.appendChild(hint);
+
+  function calculate() {
+    const total = parsePaise(paid.value);
+    const cost = parsePaise(premium.value);
+    const invalid = (paid.value.trim() && total === null) || (premium.value.trim() && cost === null);
+    const ready = total !== null && cost !== null;
+    excess.value = ready ? rupeesFromPaise(Math.max(0, total - cost)) : "";
+    values[excess.id] = excess.value;
+    hint.textContent = invalid ? "Enter a valid amount with up to two decimal places."
+      : ready && total <= cost ? "No excess to refund. Check the amounts." : "";
+  }
+  for (const input of [paid, premium]) {
+    input.addEventListener("input", () => {
+      values[input.id] = input.value;
+      calculate();
+      updatePreview();
+    });
+  }
+  calculate();
+}
+
 function renderEmailFieldGroup(host, title, fields, values) {
   const grp = createGroup(title);
-  fields.forEach(([key, label, placeholder]) => {
+  fields.forEach(field => {
+    if (field.refundPrefix) {
+      renderRefundCalculator(grp, field.refundPrefix, field.label, values);
+      return;
+    }
+    const [key, label, placeholder, defaultValue] = field;
     const lbl = document.createElement("label");
     lbl.className = "ctrl-label";
     lbl.style.marginTop = "10px";
@@ -3449,7 +3553,7 @@ function renderEmailFieldGroup(host, title, fields, values) {
     input.type = "text";
     input.className = "text-input";
     input.placeholder = placeholder;
-    input.value = values[key] || (key.endsWith("Signature") ? "Shivang Jaiswal" : "");
+    input.value = values[key] || defaultValue || (key.endsWith("Signature") ? "Shivang Jaiswal" : "");
     input.addEventListener("input", () => { values[key] = input.value; updatePreview(); });
     grp.appendChild(lbl);
     grp.appendChild(input);
@@ -3541,6 +3645,87 @@ function renderExcessAmountEmailControls(host) {
     grp.appendChild(input);
   });
   host.appendChild(grp);
+}
+
+function renderBajajNcbControls(host) {
+  const s = appState.sectionSelections;
+  const policyHints = {
+    ask: "Customer chooses whether to cancel or continue the policy.",
+    cancel: "Cancel policy (OD refund after usage deduction, TP retained).",
+    continue: "Continue policy (NCB recovery + inspection)."
+  };
+  let policyHintEl = null;
+
+  function choices(title, key, items, hintText) {
+    const group = createGroup(title);
+    const row = document.createElement("div");
+    row.className = "chip-select";
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", title);
+    for (const [value, label] of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.className = "chip-opt" + (s[key] === value ? " active" : "");
+      button.setAttribute("aria-pressed", String(s[key] === value));
+      button.addEventListener("click", () => {
+        if (s[key] === value) return;
+        s[key] = value;
+        if (key === "vehicle") {
+          s.policy = value === "sold" ? "ask" : "continue";
+          renderControls();
+          updatePreview();
+          return;
+        }
+        for (const item of row.children) {
+          item.classList.toggle("active", item === button);
+          item.setAttribute("aria-pressed", String(item === button));
+        }
+        if (key === "policy" && policyHintEl) {
+          policyHintEl.textContent = policyHints[value] || "";
+        }
+        updatePreview();
+      });
+      row.appendChild(button);
+    }
+    group.appendChild(row);
+    let hintEl = null;
+    if (hintText) {
+      hintEl = document.createElement("div");
+      hintEl.className = "toggle-desc";
+      hintEl.textContent = hintText;
+      group.appendChild(hintEl);
+    }
+    host.appendChild(group);
+    return hintEl;
+  }
+
+  const scenarioHint = s.vehicle === "sold"
+    ? "Requires RC + Sale Letter (for policy cancellation). Sell letter applies in case of OT."
+    : "Requires RC + Vehicle Video + Written Request + NCB Recovery Amount. No Sale Letter or cancellation.";
+  choices("Scenario", "vehicle", [
+    ["sold", "Vehicle Sold"], ["retained", "Vehicle Not Sold"]
+  ], scenarioHint);
+
+  if (s.vehicle === "sold") {
+    policyHintEl = choices("Policy Action", "policy", [
+      ["ask", "Ask Customer"], ["cancel", "Cancel Policy"], ["continue", "Continue Policy"]
+    ], policyHints[s.policy]);
+  }
+
+  const options = createGroup("Optional Notes");
+  for (const [key, label, desc] of [
+    ["tat", "Processing Time", "Mention up to 10 days turnaround time"],
+    ["charges", "Charges / Inspection", "Mention applicable charges or inspection"]
+  ]) {
+    const toggle = createToggleRow(label, desc, s[key], enabled => {
+      s[key] = enabled;
+      updatePreview();
+    });
+    toggle.querySelector("input").setAttribute("aria-label", label);
+    options.appendChild(toggle);
+  }
+  host.appendChild(options);
 }
 
 function renderGatepassNationalCancellationControls(host) {
@@ -5883,6 +6068,7 @@ function updatePreview(isControlChange = true, scrollPreviewToBottom = false) {
   }
 
   setCopyButtonsDisabled(!text.trim());
+  autoCopyPreview(text);
 }
 
 function renderPreviewConcernBar() {
@@ -6107,6 +6293,7 @@ function selectTemplate(id) {
   const tpl = mailTemplates.find(t => t.id === id);
   if (!tpl) return;
 
+  lastAutoPreview = null;
   appState.activeTemplateId = id;
   if (tpl.category === "EMAIL") appState.emailFolderOpen = true;
   appState.fieldValues = {};
@@ -6249,16 +6436,16 @@ function setCopyButtonsCopied(copied) {
    COPY LOGIC
    ========================================================= */
 let copyMailFeedbackTimeout;
+let lastAutoPreview = null;
+let clipboardVersion = 0;
+let clipboardQueue = Promise.resolve();
+let autoCopyWarningShown = false;
 
-async function copyMail() {
-  const card = document.getElementById("previewCard");
-  // Normal previews may include visual-only badges, so copy from the raw builder.
-  let text = appState.previewEditing
-    ? (card.innerText || "")
-    : (appState.manualPreviewOverride !== null ? appState.manualPreviewOverride : buildPreview());
-  text = text.replace(/\r\n/g, "\n").trim();
+// Both copy modes use the same raw mail, without preview badges or internal notes.
+function mailClipboardText(preview) {
+  let text = preview.replace(/\r\n/g, "\n").trim();
   if (getActiveTemplate()?.category === "EMAIL") {
-    text = text.split("\n").slice(3).join("\n").trim();
+    text = text.replace(/^(?:(?:To|CC|Subject):[^\n]*\n+)+/i, "").trim();
     text = text
       .replace(/^Attachment: Settlement Sheet \(Required\)\s*$/gim, "")
       .replace(/^Attachment: BMS PG Screenshot \(Required\)\s*$/gim, "")
@@ -6269,27 +6456,56 @@ async function copyMail() {
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   }
-  if (!text) return;
+  return text;
+}
 
-  let success = false;
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+// Serialize writes and skip outdated drafts during rapid typing or template changes.
+function writeMailClipboard(text) {
+  const version = ++clipboardVersion;
+  clipboardQueue = clipboardQueue.then(async () => {
+    if (version !== clipboardVersion) return null;
+    try {
       await navigator.clipboard.writeText(text);
-      success = true;
-    } else {
-      success = fallbackCopy(text);
+      return version === clipboardVersion ? true : null;
+    } catch {
+      if (version !== clipboardVersion) return null;
+      return copyWithoutMovingFocus(text);
     }
-  } catch (e) {
-    success = fallbackCopy(text);
-  }
+  });
+  return clipboardQueue;
+}
 
+function autoCopyPreview(preview) {
+  if (!appState.activeTemplateId || preview === lastAutoPreview) return;
+  lastAutoPreview = preview;
+  copyPreview(preview, true);
+}
+
+function copyMail() {
+  const preview = appState.previewEditing ? document.getElementById("previewCard").innerText : buildPreview();
+  return copyPreview(preview, false);
+}
+
+async function copyPreview(preview, automatic) {
+  const text = mailClipboardText(preview);
+  if (!text) {
+    ++clipboardVersion;
+    setCopyButtonsCopied(false);
+    return;
+  }
+  const success = await writeMailClipboard(text);
+  if (success === null) return;
+  clearTimeout(copyMailFeedbackTimeout);
+  setCopyButtonsCopied(success);
   if (success) {
-    setCopyButtonsCopied(true);
-    showToast("Mail copied to clipboard", "success");
-    clearTimeout(copyMailFeedbackTimeout);
+    autoCopyWarningShown = false;
+    if (!automatic) showToast("Mail copied to clipboard", "success");
     copyMailFeedbackTimeout = setTimeout(() => setCopyButtonsCopied(false), 1500);
-  } else {
+  } else if (!automatic) {
     showToast("Unable to copy. Please select & copy manually.", "error");
+  } else if (!autoCopyWarningShown) {
+    autoCopyWarningShown = true;
+    showToast("Auto-copy blocked. Use Copy Mail or allow clipboard access.", "error");
   }
 }
 
@@ -6324,11 +6540,10 @@ async function copyDoubleDeductionSubject() {
   }
   if (!subject) return;
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(subject);
-    } else {
-      fallbackCopy(subject);
-    }
+    const success = await writeMailClipboard(subject);
+    if (success === null) return;
+    if (!success) return showToast("Unable to copy subject", "error");
+    setCopyButtonsCopied(false);
     const btn = document.getElementById("copySubjectBtn");
     if (btn) {
       btn.textContent = "Copied";
@@ -6341,6 +6556,22 @@ async function copyDoubleDeductionSubject() {
   } catch (e) {
     showToast("Unable to copy subject", "error");
   }
+}
+
+function copyWithoutMovingFocus(text) {
+  // Keep the typing cursor and contenteditable selection in place.
+  let copied = false;
+  function handleCopy(event) {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", text);
+    copied = true;
+  }
+  document.addEventListener("copy", handleCopy, true);
+  try {
+    return document.execCommand("copy") && copied;
+  } catch { return false; }
+  finally { document.removeEventListener("copy", handleCopy, true); }
 }
 
 function fallbackCopy(text) {
@@ -7023,6 +7254,9 @@ function init() {
         showToast("Line deleted from preview", "info");
       }
     }
+  });
+  card.addEventListener("input", () => {
+    if (appState.previewEditing) autoCopyPreview(card.innerText);
   });
   card.addEventListener("blur", () => {
     if (appState.previewEditing) {
