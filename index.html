@@ -28,6 +28,8 @@
           title="Add new owner details">👤 New Owner Details</button>
         <a href="https://ntqueprince.github.io/ocr1/" target="_blank" rel="noopener noreferrer"
           class="vahan-link-btn" title="Open OCR tool" aria-label="Open OCR tool">📄 OCR</a>
+        <button type="button" id="mailTabBtn" class="vahan-link-btn mail-tab-btn"
+          title="Open another mail and pause auto-copy" aria-label="Open another mail tab">+</button>
       </div>
 
       <div class="header-actions">
@@ -102,8 +104,11 @@
           <div class="preview-actions">
             <span class="preview-hint">Double-click to edit</span>
             <button id="resetTopBtn" class="btn ghost preview-reset-btn">Reset</button>
-            <button id="copyTopBtn" class="btn primary preview-copy-btn" aria-keyshortcuts="C"
-              title="Copy Mail (press C)" disabled>Copy Mail</button>
+            <div class="mail-copy-controls">
+              <label><input id="autoCopyMail" type="checkbox" checked autocomplete="off"> Auto-copy</label>
+              <button id="copyTopBtn" class="btn primary preview-copy-btn" aria-keyshortcuts="C"
+                title="Copy Mail (press C)" disabled>Copy Mail</button>
+            </div>
             <button id="copySubjectBtn" class="btn ghost" disabled>Copy Subject</button>
           </div>
         </div>
