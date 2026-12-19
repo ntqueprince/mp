@@ -21,6 +21,7 @@ const appState = {
   manualPreviewOverride: null, // if user edits preview directly
   showUpdateDateOptions: false, // RF: reveal exact-date/working-day controls
   showTatOptions: false,        // RF: reveal TAT day controls
+  insurerException: false,
   extraNoteActive: false,       // toggle for appending extra note at bottom of any mail
   extraNoteText: "",            // text content for extra note
   extraConcerns: {},
@@ -36,18 +37,19 @@ const appState = {
    DOCUMENT NAME NORMALIZATION MAP (for RF template)
    ========================================================= */
 const DOC_MAP = [
-  { keys: ["rc", "registration certificate"], out: "RC (REGISTRATION CERTIFICATE)" },
+  { keys: ["rc", "registration certificate"], out: "REGISTRATION CERTIFICATE" },
   { keys: ["aadhar", "aadhaar", "adhar", "aadhr", "adhaar", "aadhar card", "aadhaar card"], out: "AADHAAR CARD" },
   { keys: ["pan", "pan card"], out: "PAN CARD" },
   { keys: ["dl", "driving license", "driving licence"], out: "DRIVING LICENSE" },
-  { keys: ["pyp", "previous year policy"], out: "PREVIOUS YEAR POLICY (PYP)" },
+  { keys: ["pyp", "previous year policy"], out: "PREVIOUS YEAR POLICY" },
   { keys: ["cng", "cng invoice"], out: "CNG INVOICE" },
   { keys: ["noc"], out: "NOC" },
   { keys: ["fitness", "fitness certificate"], out: "FITNESS CERTIFICATE" },
   { keys: ["form35", "form 35"], out: "FORM 35" },
   { keys: ["pf", "proposal form", "prosal form", "proposal", "prosal"], out: "PROPOSAL FORM" },
   { keys: ["end", "endt", "endts", "endorsement form", "endt form", "endts form", "endorsement"], out: "ENDORSEMENT FORM" },
-  { keys: ["ncb", "ncb confirmation", "ncb letter", "ncb confirmation letter"], out: "NCB CONFIRMATION LETTER FROM PREVIOUS INSURER" },
+  { keys: ["ncb confirmation letter", "ncb confirmation", "ncb letter", "ncb", "no claim bonus"], out: "NO CLAIM BONUS CONFIRMATION LETTER FROM PREVIOUS INSURER" },
+  { keys: ["ncb certificate", "no claim bonus certificate"], out: "NO CLAIM BONUS CERTIFICATE" },
   { keys: ["rto", "rto receipt", "rto receipt copy"], out: "RTO RECEIPT" },
   { keys: ["gst", "gst invoice", "gst bill", "gst i"], out: "GST INVOICE" },
   { keys: ["gst certificate", "gst cert", "gst copy", "insured gst", "gst c"], out: "GST CERTIFICATE IN THE NAME OF INSURED" },
@@ -60,6 +62,7 @@ const DOC_MAP = [
   { keys: ["neft", "bank details", "bank detail", "cancelled cheque", "cheque", "passbook", "bank passbook", "neft details", "cancel"], out: "A CANCELLED CHEQUE OR BANK PASSBOOK OF THE INSURED PERSON AS PER POLICY" },
   { keys: ["zd", "zero dep", "zero depreciation"], out: "ZERO DEPRECIATION" },
   { keys: ["alt", "alt policy", "alternate", "alternate policy", "alternative policy"], out: "ALTERNATE POLICY FOR SAME VEHICLE" },
+  { keys: ["cc", "cubic capacity"], out: "CUBIC CAPACITY" },
   { keys: ["mmv", "mv", "make model variant", "model variant", "make model"], out: "MAKE, MODEL & VARIANT DETAILS" }
 ];
 
@@ -128,7 +131,13 @@ function normalizeSingleDocument(raw) {
       const normalizedDocKey = docKey.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
       if (!normalizedDocKey) continue;
       const pattern = new RegExp(`(^|\\s)${escapeRegExp(normalizedDocKey)}(\\s|$)`);
-      if (pattern.test(key)) return key.replace(pattern, `$1${item.out}$2`).replace(/\s+/g, " ").trim().toUpperCase();
+      if (pattern.test(key)) {
+        // Expand secondary vehicle fields in combined requests such as "RC with MMV".
+        return key.replace(pattern, (_, before, after) => before + item.out + after)
+          .replace(/\b(?:cc|mmv|mv)\b/gi, field =>
+            DOC_MAP.find(entry => entry.keys.includes(field.toLowerCase())).out)
+          .replace(/\s+/g, " ").trim().toUpperCase();
+      }
     }
   }
 
@@ -347,7 +356,7 @@ const mailTemplates = [
   {
     id: "ncb_received",
     header: "NCB CONFIRMATION LETTER",
-    description: "Share received No Claim Bonus (NCB) confirmation letter",
+    description: "Share received No Claim Bonus confirmation letter",
     keywords: ["ncb received", "ncb confirmation", "ncb letter", "ncb confirmation letter", "ncb letter received", "no claim bonus"],
     type: "fixed",
     body: [
@@ -355,7 +364,7 @@ const mailTemplates = [
       "",
       "This is in reference to your request.",
       "",
-      "Please find attached the No Claim Bonus (NCB) confirmation letter, as requested."
+      "Please find attached the No Claim Bonus confirmation letter, as requested."
     ].join("\n")
   },
 
@@ -474,7 +483,7 @@ const mailTemplates = [
     description: "Post-issuance policy cancellation process",
     keywords: ["cancellation", "cancel", "post issuance cancel", "post issuance cancellation", "post issunce cancel", "post issunce cancellation", "118", "alt policy", "alternate policy", "alternative policy", "alternative", "neft", "refund details", "bank details", "written consent", "cancelled cheque", "bank passbook", "package policy", "documents", "docs", "rc", "pyp", "aadhar", "pan", "dl", "noc", "cng"],
     type: "selectable",
-    defaultSelections: { irdaiNote: false, consent: false, alternate: true, alternateMayBe: false, neft: false, documents: false, cancellationExactDate: true }
+    defaultSelections: { irdaiNote: false, consent: false, nationalSaod: false, alternate: true, alternateMayBe: false, neft: false, documents: false, cancellationExactDate: true }
   },
 
   {
@@ -1218,6 +1227,13 @@ function levenshtein(a, b) {
 /* =========================================================
    TEMPLATE RENDERERS (BUILD PREVIEW TEXT)
    ========================================================= */
+const EXCEPTION_NOTE = "Please note that your request is being raised as an exception and is subject to the insurer\u2019s approval.";
+
+function withExceptionNote(text) {
+  if (!appState.insurerException || text.includes(EXCEPTION_NOTE)) return text;
+  return [text.trimEnd(), EXCEPTION_NOTE].filter(Boolean).join("\n\n");
+}
+
 function buildPreview() {
   if (appState.manualPreviewOverride !== null) {
     return appState.manualPreviewOverride;
@@ -1310,7 +1326,7 @@ function buildPreview() {
     }
   }
 
-  return baseText;
+  return withExceptionNote(baseText);
 }
 
 function getActiveTemplate() {
@@ -1633,15 +1649,15 @@ function buildGatepassNationalCancellation() {
 function buildBajajNcbCertificate() {
   const { vehicle, policy, tat, charges } = appState.sectionSelections;
   const parts = ["Greetings from PolicyBazaar.com!"];
-  const request = "For your No Claim Bonus (NCB) certificate, please share ";
-  const rc = "a copy of your vehicle's Registration Certificate (RC)";
+  const request = "For your No Claim Bonus certificate, please share ";
+  const rc = "a copy of your vehicle's Registration Certificate";
   const cancellation = "On cancellation, the insurer will refund the Own Damage (OD) premium after deducting a certain amount as per policy usage, and retain the Third-Party (TP) premium.";
-  const continuation = "The insurer will recover the NCB discount and require a vehicle inspection.";
+  const continuation = "The insurer will recover the No Claim Bonus discount and require a vehicle inspection.";
 
   const cancelling = vehicle === "sold" && policy === "cancel";
   if (vehicle !== "sold") {
     parts.push(request + rc + ", a vehicle video and your written request for the certificate.");
-    parts.push("A vehicle video is required, and you will need to pay the NCB recovery amount as the insurer will recover the NCB discount and require a vehicle inspection.");
+    parts.push("A vehicle video is required, and you will need to pay the No Claim Bonus recovery amount as the insurer will recover the No Claim Bonus discount and require a vehicle inspection.");
   } else if (cancelling) {
     parts.push(request + rc + ", the sale letter (required for policy cancellation) and a cancellation declaration.");
     parts.push(cancellation);
@@ -1876,7 +1892,7 @@ function buildRF() {
   }
 
   if (s.ncbNote) {
-    parts.push("Note: NCB Confirmation Letter may be required to proceed further with your request.");
+    parts.push("Note: No Claim Bonus Confirmation Letter may be required to proceed further with your request.");
   }
 
   return parts.join("\n\n");
@@ -1935,7 +1951,7 @@ function buildExtraConcernText() {
       correctionLines.push("We request you to kindly keep the Endorsed copy along with your original policy copy for future reference.");
     }
     if (opts.ncbNote) {
-      correctionLines.push("Note: NCB Confirmation Letter may be required to proceed further with your request.");
+      correctionLines.push("Note: No Claim Bonus Confirmation Letter may be required to proceed further with your request.");
     }
     parts.push([
       correctionLines.join("\n\n")
@@ -1973,7 +1989,7 @@ function getExtraConcernOptions(key) {
 function buildInsuredPersonChange() {
   const s = appState.sectionSelections;
   const docs = [];
-  if (s.rc) docs.push("copy of your vehicle's RC (Registration Certificate)");
+  if (s.rc) docs.push("copy of your vehicle's Registration Certificate");
   if (s.pf) docs.push("attached form after filling the same with the information of new insured person");
 
   const parts = [
@@ -2109,13 +2125,15 @@ function buildAsPerRcNoCorrection() {
   ];
 
   if (appState.sectionSelections.updatedDocs) {
-    parts.push("", "If you still wish to make any changes, we request you to kindly reply to this email or connect with us along with the updated RC/supporting documents reflecting the required changes.");
+    parts.push("", "If you still wish to make any changes, we request you to kindly reply to this email or connect with us along with the updated Registration Certificate/supporting documents reflecting the required changes.");
   }
 
   return parts.join("\n");
 }
 /* ---------- OWNERSHIP TRANSFER ---------- */
 function buildOwnershipTransfer() {
+  const extra = appState.sectionSelections.details ? formatDetailsList(appState.manualText) : "";
+  const extraBlock = extra ? "\n\nPlease share the following additional details for the ownership transfer:\n" + extra : "";
   const s = appState.sectionSelections;
   const parts = [
     "Greetings from PolicyBazaar.com!",
@@ -2147,14 +2165,14 @@ function buildOwnershipTransfer() {
       "\u2022 Marital Status\n" +
       "\u2022 Nominee Name\n" +
       "\u2022 Nominee Date of Birth\n" +
-      "\u2022 Nominee Relationship with the Insured",
+      "\u2022 Nominee Relationship with the Insured" + extraBlock,
       "",
       "OPTION 2: For Name Correction",
       "",
       "Documents Required:\n" +
       (appState.nameCorrectionDocs && appState.nameCorrectionDocs.length > 0
         ? appState.nameCorrectionDocs.map(d => `\u2022 ${d}`).join("\n")
-        : "\u2022 Clear copy of the vehicle's Registration Certificate (RC)\n\u2022 Insured's ID proof (Aadhaar Card / PAN Card) reflecting the correct spelling of the name") + "\n\n" +
+        : "\u2022 Clear copy of the vehicle's Registration Certificate\n\u2022 Insured's ID proof (Aadhaar Card / PAN Card) reflecting the correct spelling of the name") + "\n\n" +
       "Details Required:\n" +
       "\u2022 Exact spelling of the Insured's Name to be corrected"
     );
@@ -2175,7 +2193,7 @@ function buildOwnershipTransfer() {
       "\u2022 Marital Status\n" +
       "\u2022 Nominee Name\n" +
       "\u2022 Nominee Date of Birth\n" +
-      "\u2022 Nominee Relationship with the Insured"
+      "\u2022 Nominee Relationship with the Insured" + extraBlock
     );
   }
 
@@ -2202,7 +2220,7 @@ function buildTwoWVideoInspection() {
   }
 
   if (s.rcNote) {
-    parts.push("", "Note: Please ensure to clearly capture the RC (Registration Certificate) in the video. Alternatively, you may send a copy of the RC separately by replying to this email or on WhatsApp at 8506013131 from your registered mobile number.");
+    parts.push("", "Note: Please ensure to clearly capture the Registration Certificate in the video. Alternatively, you may send a copy of the Registration Certificate separately by replying to this email or on WhatsApp at 8506013131 from your registered mobile number.");
   }
 
   parts.push(
@@ -2220,7 +2238,7 @@ function buildTwoWVideoInspection() {
     "",
     "You will need to capture the following details:",
     "",
-    "• RC copy (front and back side)",
+    "• Registration Certificate copy (front and back side)",
     "• Current odometer reading of the vehicle",
     "• Engraved chassis number",
     "• 360-degree view of the vehicle, including front and back number plate."
@@ -2243,7 +2261,7 @@ function buildVideoInspection() {
   }
 
   if (s.rcNote) {
-    parts.push("Note: Please ensure to clearly capture the RC (Registration Certificate) in the video. Alternatively, you may send a copy of the RC separately by replying to this email or on WhatsApp at 8506013131 from your registered mobile number.");
+    parts.push("Note: Please ensure to clearly capture the Registration Certificate in the video. Alternatively, you may send a copy of the Registration Certificate separately by replying to this email or on WhatsApp at 8506013131 from your registered mobile number.");
   }
 
   parts.push(
@@ -2259,11 +2277,11 @@ function buildVideoInspection() {
     "2. View the Demo Video and follow the steps carefully.\n" +
     "3. Click on \"Start Inspection\".\n" +
     "4. Enter your Mobile Number and Vehicle Registration Number, including all digits and letters.\n" +
-    "5. Keep the RC (Registration Certificate) and Previous Year Policy ready.\n" +
+    "5. Keep the Registration Certificate and Previous Year Policy ready.\n" +
     "6. Open the bonnet and start making the video as guided in the application.\n" +
     "7. First, sit in the driving seat and record the front windshield glass from inside, corner to corner, top to bottom, left to right.\n" +
     "8. If your car has a sunroof, record the sunroof glass corner to corner.\n" +
-    "9. Record the RC and Previous Year Policy.\n" +
+    "9. Record the Registration Certificate and Previous Year Policy.\n" +
     "10. Start the engine and record the Odometer reading. A reading captured in trip mode will not be valid.\n" +
     "11. Capture the external view of the vehicle.\n" +
     "12. Record the Engine Number and Chassis Number, which may be located under the front bonnet or below/beside the driver/front passenger seat.\n" +
@@ -2294,6 +2312,7 @@ function buildDuplicatePolicyCancellation() {
 }
 
 function buildCancellation() {
+  const s = appState.sectionSelections;
   const parts = [
     "Greetings from PolicyBazaar.com!"
   ];
@@ -2303,7 +2322,7 @@ function buildCancellation() {
   );
 
   const items = [];
-  if (appState.sectionSelections.consent) {
+  if (s.consent && !s.nationalSaod) {
     items.push("Written consent for cancellation with the policy number (I want to cancel this policy no: ______________)");
   }
 
@@ -2338,7 +2357,19 @@ function buildCancellation() {
     parts.push("However, we kindly request you to provide the following:\n\n" + formatted.join("\n"));
   }
 
-  const hasPendingRequirements = items.length > 0;
+  if (s.nationalSaod) {
+    const fields = appState.fieldValues;
+    const number = s.saodNumber && fields.saodNumber?.trim();
+    const start = s.saodStart && fields.saodStart;
+    const date = start ? formatDateDDMonthYYYY(new Date(start + "T00:00:00")) : "[Policy Start Date]";
+    const fill = number && start ? "" : " Please fill in the missing details in brackets before sending.";
+    parts.push(
+      "If the declaration below is accurate, please copy and paste it into your reply to this email." + fill,
+      `I request you to cancel my policy (${number || "[Policy Number]"}) from inception. I confirm that I have not made or initiated any claim under this policy from ${date} to date.`
+    );
+  }
+
+  const hasPendingRequirements = items.length > 0 || s.nationalSaod;
   const showExactDate = appState.sectionSelections.cancellationExactDate && !hasPendingRequirements;
 
   const cancellationTimeline = showExactDate
@@ -2486,13 +2517,14 @@ function expandAbbreviations(str) {
   res = res.replace(/\bot\b/gi, "ownership transfer");
   res = res.replace(/\bcpa\b/gi, "compulsory personal accident (CPA) cover");
   res = res.replace(/\btp\b/gi, "third party");
-  res = res.replace(/\bncb\b/gi, "no claim bonus (NCB)");
-  res = res.replace(/\bpyp\b/gi, "previous year policy (PYP)");
-  res = res.replace(/\brc\b/gi, "registration certificate (RC)");
+  res = res.replace(/\bncb\b/gi, "no claim bonus");
+  res = res.replace(/\bpyp\b/gi, "previous year policy");
+  res = res.replace(/\brc\b/gi, "registration certificate");
   res = res.replace(/\bpoi\b/gi, "Period of Insurance (POI)");
   res = res.replace(/\balt policy\b/gi, "alternative policy for same vehicle");
   res = res.replace(/\balt\b/gi, "alternative policy for same vehicle");
   res = res.replace(/\brsa\b/gi, "Roadside Assistance (RSA)");
+  res = res.replace(/\bcc\b/gi, "Cubic Capacity");
   res = res.replace(/\b(mmv|mv)\b/gi, "Make, Model & Variant");
   res = res.replace(/\b(comp|compre)\b/gi, "comprehensive policy");
   res = res.replace(/\b(endt|endts)\b/gi, "endorsement");
@@ -2516,7 +2548,7 @@ function polishConcern(raw) {
 
   const mappings = [
     { keys: ["rsa", "roadside assistance"], label: "Roadside Assistance (RSA) reimbursement" },
-    { keys: ["ncb", "no claim bonus"], label: "NCB (No Claim Bonus) update" },
+    { keys: ["ncb", "no claim bonus"], label: "No Claim Bonus update" },
     { keys: ["address", "addr"], label: "Address update" },
     { keys: ["nominee"], label: "Nominee details update" },
     { keys: ["cancellation", "cancel"], label: "Policy cancellation" },
@@ -2622,12 +2654,12 @@ function buildCompleteMismatch() {
     "",
     "This is with reference to your request.",
     "",
-    "We would like to inform you that the details mentioned in the policy are completely mismatched, as the Registration Number, Chassis Number, and Engine Number do not match the vehicle's Registration Certificate (RC)."
+    "We would like to inform you that the details mentioned in the policy are completely mismatched, as the Registration Number, Chassis Number, and Engine Number do not match the vehicle's Registration Certificate."
   ];
 
   parts.push(
     "",
-    "To process the correction, we require the Registration Certificate (RC) of the same vehicle reflecting the correct Registration Number, Chassis Number, and Engine Number. Without the correct RC, the requested correction cannot be processed."
+    "To process the correction, we require the Registration Certificate of the same vehicle reflecting the correct Registration Number, Chassis Number, and Engine Number. Without the correct Registration Certificate, the requested correction cannot be processed."
   );
 
   if (s.includeCancellation) {
@@ -2777,7 +2809,7 @@ function buildSbiOt() {
       : "";
     const nameDocs = appState.nameCorrectionDocs?.length > 0
       ? appState.nameCorrectionDocs.map(d => `• ${d}`).join("\n")
-      : "• Clear copy of the vehicle's Registration Certificate (RC)\n• Insured's ID proof (Aadhaar Card / PAN Card) reflecting the correct spelling of the name";
+      : "• Clear copy of the vehicle's Registration Certificate\n• Insured's ID proof (Aadhaar Card / PAN Card) reflecting the correct spelling of the name";
     parts.push(
       "",
       "To proceed further, we request you to kindly confirm whether this request is for an Ownership Transfer or a Name Correction. Please share the respective documents and details as per your requirement:",
@@ -3089,7 +3121,7 @@ function buildChallanVahanUpdate() {
     "This is in reference to your request regarding the challan issued due to the policy not reflecting on the mParivahan/Vahan portal.",
     "",
     "To proceed further with updating your policy on the Vahan portal, we kindly request you to share the following document(s):",
-    "\u2022 RC (Registration Certificate)",
+    "\u2022 Registration Certificate",
     "\u2022 Aadhaar Card",
     "\u2022 PAN Card",
     "",
@@ -3179,7 +3211,7 @@ function renderControls() {
   if (tpl.type === "fixed") {
     const info = document.createElement("div");
     info.className = "control-group";
-    info.innerHTML = `<div class="ctrl-label">Auto-copy</div><div style="font-size:12.5px;color:var(--text-soft);">The mail copies automatically when opened or edited. Use <b>Copy Mail</b> to copy it again.</div>`;
+    info.innerHTML = `<div class="ctrl-label">Auto-copy</div><div style="font-size:12.5px;color:var(--text-soft);">When Auto-copy is checked, opening or editing a mail copies it automatically. Use <b>Copy Mail</b> anytime.</div>`;
     host.appendChild(info);
     if (tpl.id === "unnamed_passenger_cover") {
       const docGrp = createGroup("📄 Documents & Details");
@@ -3243,7 +3275,7 @@ function renderControls() {
   renderExtraNoteControls(host);
 }
 
-const attachmentNames = ["NCB Certificate", "NCB Confirmation", "CPA"];
+const attachmentNames = ["No Claim Bonus Certificate", "No Claim Bonus Confirmation", "CPA"];
 
 function renderSendDocumentControls(host) {
   const fields = appState.fieldValues;
@@ -3342,6 +3374,21 @@ function renderExtraNoteControls(host) {
     grp.appendChild(ta);
   }
 
+  grp.appendChild(createToggleRow(
+    "Insurer Approval (Exception Case)",
+    EXCEPTION_NOTE,
+    appState.insurerException,
+    val => {
+      appState.insurerException = val;
+      const draft = appState.manualPreviewOverride;
+      if (draft !== null) {
+        appState.manualPreviewOverride = val
+          ? withExceptionNote(draft)
+          : draft.replace(EXCEPTION_NOTE, "").trimEnd();
+      }
+      updatePreview(false, true);
+    }
+  ));
   host.appendChild(grp);
 }
 
@@ -4286,17 +4333,16 @@ function renderDocumentsAndDetailsControls(docGrp, {
         <input type="text" class="text-input" id="docInput" placeholder="Type document e.g. rc, aadhar, pyp"/>
         <button type="button" class="doc-add-btn" id="docAddBtn">Add</button>
       </div>
-      <div class="doc-recommendations" aria-label="Recommended documents">
-        <span>Recommended:</span>
-        <button type="button" class="doc-rec-btn" data-doc="aadhar">Aadhaar</button>
-        <button type="button" class="doc-rec-btn" data-doc="pan">PAN</button>
-        <button type="button" class="doc-rec-btn" data-doc="rc">RC</button>
-      </div>
       <div class="doc-chips" id="docChips"></div>
     `;
     docGrp.appendChild(docWrap);
   }
 
+  renderDetailsFields(docGrp, detailsLabel, detailsDesc, onDetailsChange);
+}
+
+function renderDetailsFields(docGrp, detailsLabel, detailsDesc, onDetailsChange) {
+  const s = appState.sectionSelections;
   docGrp.appendChild(createToggleRow(detailsLabel, detailsDesc, !!s.details, val => {
     s.details = val;
     if (onDetailsChange) onDetailsChange(val);
@@ -4362,36 +4408,83 @@ function renderDocumentsAndDetailsControls(docGrp, {
   }
 }
 
-function wireDocInputEvents() {
-  const input = document.getElementById("docInput");
-  const btn = document.getElementById("docAddBtn");
-  const chips = document.getElementById("docChips");
-  if (input && btn && chips) {
-    const addDocument = val => {
-      val = (val || "").trim();
-      if (!val) return;
-      const norm = normalizeDocument(val);
-      if (!appState.documents.includes(norm)) {
-        appState.documents.push(norm);
+function wireDocumentPicker(input, btn, chips, onAdd) {
+  if (!input || !btn || !chips || input.dataset.wired) return;
+  input.dataset.wired = "true";
+  const tools = document.createElement("div");
+  tools.innerHTML = `
+    <div class="doc-recommendations" aria-label="Recommended documents">
+      <span>Recommended:</span>
+      <button type="button" class="doc-rec-btn" data-doc="aadhar">Aadhaar</button>
+      <button type="button" class="doc-rec-btn" data-doc="pan">PAN</button>
+      <button type="button" class="doc-rec-btn" data-doc="rc">RC</button>
+      <button type="button" class="doc-rec-btn" data-doc="pyp">PYP</button>
+      <button type="button" class="doc-rec-btn" data-doc="ncb">NCB</button>
+    </div>
+    <div class="doc-modifiers">
+      ${["Clear", "Complete", "Updated", "Valid"].map(label => `
+        <label class="doc-clear" title="Apply to the next document only">
+          <input type="checkbox" value="${label.toUpperCase()}"> ${label}
+        </label>`).join("")}
+    </div>`;
+  if (appState.activeTemplateId === "ownership_transfer" && input.id === "docInput") {
+    const dateButton = document.createElement("button");
+    dateButton.type = "button";
+    dateButton.className = "doc-rec-btn";
+    dateButton.textContent = "RC Transfer Date";
+    dateButton.addEventListener("click", () => {
+      appState.sectionSelections.details = true;
+      const current = (appState.manualText || "").trim();
+      if (!formatDetailsList(current).split("\n").some(line => line.endsWith("REGISTRATION CERTIFICATE TRANSFER DATE"))) {
+        appState.manualText = (current ? current + "\n" : "") + "RC Transfer Date";
       }
-      input.value = "";
-      if (appState.activeTemplateId === "m_parivahan_mail") {
-        appState.sectionSelections.showExactDate = false;
-      }
-      renderDocChips(chips);
+      renderControls();
       updatePreview();
-    };
-    const doAdd = () => addDocument(input.value);
-    btn.addEventListener("click", doAdd);
-    input.addEventListener("keydown", e => {
-      if (e.key === "Enter") { e.preventDefault(); doAdd(); }
     });
-    document.querySelectorAll(".doc-rec-btn").forEach(recBtn => {
-      recBtn.addEventListener("click", () => addDocument(recBtn.dataset.doc));
-    });
-    renderDocChips(chips);
+    tools.querySelector(".doc-recommendations").appendChild(dateButton);
   }
+  chips.before(tools);
+  const modifiers = tools.querySelectorAll(".doc-modifiers input");
+  const add = raw => {
+    let doc = normalizeDocument(raw);
+    if (!doc) return;
+    const prefix = [];
+    for (const option of modifiers) {
+      if (option.checked && !doc.split(/\s+/).includes(option.value)) prefix.push(option.value);
+      option.checked = false;
+    }
+    doc = [...prefix, doc].join(" ");
+    input.value = "";
+    onAdd(doc);
+  };
+  btn.addEventListener("click", () => add(input.value));
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); add(input.value); }
+  });
+  tools.querySelectorAll(".doc-rec-btn[data-doc]").forEach(button => {
+    button.addEventListener("click", () => add(button.dataset.doc));
+  });
 }
+
+function wireDocInputEvents(nameCorrection = false) {
+  const prefix = nameCorrection ? "nameDoc" : "doc";
+  const input = document.getElementById(prefix + "Input");
+  const btn = document.getElementById(prefix + "AddBtn");
+  const chips = document.getElementById(prefix + "Chips");
+  if (!chips) return;
+  const render = nameCorrection ? renderNameDocChips : renderDocChips;
+  wireDocumentPicker(input, btn, chips, doc => {
+    const list = nameCorrection ? appState.nameCorrectionDocs : appState.documents;
+    if (!list.includes(doc)) list.push(doc);
+    if (appState.activeTemplateId === "m_parivahan_mail") {
+      appState.sectionSelections.showExactDate = false;
+    }
+    render(chips);
+    updatePreview();
+  });
+  render(chips);
+}
+
 
 function renderDocChips(host) {
   host.innerHTML = "";
@@ -4580,7 +4673,7 @@ function renderInsuredPersonChangeControls(host) {
   const grp = createGroup("Required Documents");
   grp.appendChild(createToggleRow(
     "RC",
-    "Include vehicle RC (Registration Certificate)",
+    "Include vehicle Registration Certificate",
     appState.sectionSelections.rc,
     val => { appState.sectionSelections.rc = val; updatePreview(); }
   ));
@@ -4610,6 +4703,45 @@ function renderCancellationControls(host) {
     val => { appState.sectionSelections.irdaiNote = val; updatePreview(); }
   ));
   grp.appendChild(createToggleRow(
+    "National SAOD",
+    "Include a cancellation declaration for the customer to copy and reply",
+    s.nationalSaod,
+    val => {
+      s.nationalSaod = val;
+      s.saodNumber = s.saodStart = val;
+      renderControls();
+      updatePreview();
+    }
+  ));
+  if (s.nationalSaod) {
+    const fields = appState.fieldValues;
+    const sub = document.createElement("div");
+    sub.style.paddingLeft = "16px";
+    for (const [key, label, type] of [
+      ["saodNumber", "Policy Number", "text"],
+      ["saodStart", "Policy Start Date", "date"]
+    ]) {
+      sub.appendChild(createToggleRow(label, "Turn off to let the customer fill this in", s[key], val => {
+        s[key] = val;
+        renderControls();
+        updatePreview();
+      }));
+      if (!s[key]) continue;
+      const input = document.createElement("input");
+      input.type = type;
+      input.className = "text-input";
+      input.placeholder = label;
+      input.autocomplete = "off";
+      input.setAttribute("aria-label", label);
+      input.value = fields[key] || "";
+      input.addEventListener("input", () => {
+        fields[key] = input.value;
+        updatePreview();
+      });
+      sub.appendChild(input);
+    }
+    grp.appendChild(sub);
+  } else grp.appendChild(createToggleRow(
     "Written Consent Line",
     "Ask for written consent with policy number",
     appState.sectionSelections.consent,
@@ -4653,29 +4785,6 @@ function renderCancellationControls(host) {
   ));
   host.appendChild(grp);
 
-  if (s.documents) {
-    const input = document.getElementById("docInput");
-    const btn = document.getElementById("docAddBtn");
-    const chips = document.getElementById("docChips");
-    if (input && btn && chips) {
-      const doAdd = () => {
-        const val = input.value.trim();
-        if (!val) return;
-        const norm = normalizeDocument(val);
-        if (!appState.documents.includes(norm)) {
-          appState.documents.push(norm);
-        }
-        input.value = "";
-        renderDocChips(chips);
-        updatePreview();
-      };
-      btn.addEventListener("click", doAdd);
-      input.addEventListener("keydown", e => {
-        if (e.key === "Enter") { e.preventDefault(); doAdd(); }
-      });
-      renderDocChips(chips);
-    }
-  }
 }
 /* ---------- PA NOMINEE Controls ---------- */
 function renderPaNomineeControls(host) {
@@ -4964,27 +5073,9 @@ function renderOwnershipTransferControls(host) {
   docGrp.appendChild(docWrap);
   host.appendChild(docGrp);
 
-  const input = document.getElementById("docInput");
-  const btn = document.getElementById("docAddBtn");
-  const chips = document.getElementById("docChips");
-  if (input && btn && chips) {
-    const doAdd = () => {
-      const val = input.value.trim();
-      if (!val) return;
-      const norm = normalizeDocument(val);
-      if (!appState.documents.includes(norm)) {
-        appState.documents.push(norm);
-      }
-      input.value = "";
-      renderDocChips(chips);
-      updatePreview();
-    };
-    btn.addEventListener("click", doAdd);
-    input.addEventListener("keydown", e => {
-      if (e.key === "Enter") { e.preventDefault(); doAdd(); }
-    });
-    renderDocChips(chips);
-  }
+  wireDocInputEvents();
+
+  renderDetailsFields(docGrp, "Include Details", "Request additional ownership transfer details");
 
   // 2. Documents for Name Correction (if clarification is enabled)
   if (s.clarification) {
@@ -5000,28 +5091,7 @@ function renderOwnershipTransferControls(host) {
     nameDocGrp.appendChild(nameDocWrap);
     host.appendChild(nameDocGrp);
 
-    const nameInput = document.getElementById("nameDocInput");
-    const nameBtn = document.getElementById("nameDocAddBtn");
-    const nameChips = document.getElementById("nameDocChips");
-    if (nameInput && nameBtn && nameChips) {
-      const doAdd = () => {
-        const val = nameInput.value.trim();
-        if (!val) return;
-        const norm = normalizeDocument(val);
-        if (!appState.nameCorrectionDocs) appState.nameCorrectionDocs = [];
-        if (!appState.nameCorrectionDocs.includes(norm)) {
-          appState.nameCorrectionDocs.push(norm);
-        }
-        nameInput.value = "";
-        renderNameDocChips(nameChips);
-        updatePreview();
-      };
-      nameBtn.addEventListener("click", doAdd);
-      nameInput.addEventListener("keydown", e => {
-        if (e.key === "Enter") { e.preventDefault(); doAdd(); }
-      });
-      renderNameDocChips(nameChips);
-    }
+    wireDocInputEvents(true);
   }
 
   // 3. Options
@@ -5471,27 +5541,7 @@ function renderSbiOtControls(host) {
   host.appendChild(docGrp);
 
   if (s.docsDetailsSection !== false) {
-    const input = document.getElementById("docInput");
-    const btn = document.getElementById("docAddBtn");
-    const chips = document.getElementById("docChips");
-    if (input && btn && chips) {
-      const doAdd = () => {
-        const val = input.value.trim();
-        if (!val) return;
-        const norm = normalizeDocument(val);
-        if (!appState.documents.includes(norm)) {
-          appState.documents.push(norm);
-        }
-        input.value = "";
-        renderDocChips(chips);
-        updatePreview();
-      };
-      btn.addEventListener("click", doAdd);
-      input.addEventListener("keydown", e => {
-        if (e.key === "Enter") { e.preventDefault(); doAdd(); }
-      });
-      renderDocChips(chips);
-    }
+    wireDocInputEvents();
   }
 
   if (s.docsDetailsSection !== false && s.clarification) {
@@ -5505,24 +5555,7 @@ function renderSbiOtControls(host) {
     `;
     host.appendChild(nameDocGrp);
 
-    const nameInput = document.getElementById("nameDocInput");
-    const nameBtn = document.getElementById("nameDocAddBtn");
-    const nameChips = document.getElementById("nameDocChips");
-    const addNameDocument = () => {
-      const val = nameInput.value.trim();
-      if (!val) return;
-      const norm = normalizeDocument(val);
-      if (!appState.nameCorrectionDocs) appState.nameCorrectionDocs = [];
-      if (!appState.nameCorrectionDocs.includes(norm)) appState.nameCorrectionDocs.push(norm);
-      nameInput.value = "";
-      renderNameDocChips(nameChips);
-      updatePreview();
-    };
-    nameBtn.addEventListener("click", addNameDocument);
-    nameInput.addEventListener("keydown", e => {
-      if (e.key === "Enter") { e.preventDefault(); addNameDocument(); }
-    });
-    renderNameDocChips(nameChips);
+    wireDocInputEvents(true);
   }
 
   // Toggles Group
@@ -6019,6 +6052,32 @@ function getPreviewBadges(line) {
   return [];
 }
 
+// Keep the source mail plain. Only style escaped text, never preview controls.
+function formatMailLine(line, content = line) {
+  const bold = value => '<strong style="font-weight:700">' + escapeHTML(value) + '</strong>';
+  if (line.trim() === EXCEPTION_NOTE) return bold(content);
+  const trimmed = line.trimStart();
+  const step = /^\d+[.)]\s+/.test(trimmed);
+  const inspection = ["video_inspection", "two_w_video_inspection"].includes(appState.activeTemplateId);
+  if (step && inspection) {
+    // Keep long instructions readable, emphasizing only what to capture.
+    return escapeHTML(content).replace(/\b(?:Registration Certificate|Previous Year Policy|Mobile Number|Vehicle Registration Number|policy number|front windshield glass|sunroof glass|Odometer reading|Engine Number|Chassis Number|360-degree view|Upload button)\b/gi, bold);
+  }
+  if ((step && !/^\d+[.)] Once the policy/.test(trimmed)) ||
+      (/^[\u2022\u25cf\u0007*-]\s+/.test(trimmed) && !/renewal (team|assistance)/i.test(trimmed)) ||
+      /^["“]?(?:I request you to cancel my policy|I certify that I have applied|I hereby|I confirm that|Inspection of your vehicle is mandatory|Note: Alternate should be|(?:New Owner )?(?:Documents|Details) Required:)/i.test(trimmed)) {
+    return bold(content);
+  }
+  // Leave greetings, status messages, fees and turnaround times unstyled.
+  const action = /\b(?:please (?:also )?|kindly |request you to |advise you to |you (?:will )?need to |you must )(?=(?:share|provide|submit|send|attach|confirm|fill|copy|reply|upload|make|pay|arrange|raise|reverse|ensure|capture|complete|sign|approve|process|issue|help|check|verify|log in|visit|contact|book|let us know)\b)/i.exec(content);
+  if (!action) return escapeHTML(content);
+  const start = action.index + action[0].length;
+  const rest = content.slice(start);
+  const stop = rest.search(/(?:[.!?]\s+[A-Z]|,? (?:so that|for further processing|for us to proceed|to proceed further|as the insurer will|because)\b)/);
+  const end = stop < 0 ? content.length : start + stop;
+  return escapeHTML(content.slice(0, start)) + bold(content.slice(start, end)) + escapeHTML(content.slice(end));
+}
+
 function renderPreviewHTML(text) {
   const allowDelete = [
     "docs_only",
@@ -6041,13 +6100,14 @@ function renderPreviewHTML(text) {
     const badgeWrap = badgeHTML ? `<span class="preview-badge-wrap">${badgeHTML}</span>` : "";
     const docLine = String(line || "").match(/^\u2022\s+(.+)$/);
     if (docLine) {
+      const label = formatMailLine(line, docLine[1]);
       if (allowDelete) {
-        return `<span class="preview-doc-bullet" aria-hidden="true">&bull;</span>${escapeHTML(docLine[1])} <span class="delete-line-btn" data-line="${escapeHTML(line)}" title="Delete this line">&times;</span>`;
+        return `<span class="preview-doc-bullet" aria-hidden="true">&bull;</span>${label} <span class="delete-line-btn" data-line="${escapeHTML(line)}" title="Delete this line">&times;</span>`;
       } else {
-        return `<span class="preview-doc-bullet" aria-hidden="true">&bull;</span>${escapeHTML(docLine[1])}`;
+        return `<span class="preview-doc-bullet" aria-hidden="true">&bull;</span>${label}`;
       }
     }
-    return badgeWrap + escapeHTML(line);
+    return badgeWrap + formatMailLine(line);
   }).join("\n");
 }
 
@@ -6246,31 +6306,14 @@ function wireExtraConcernSettings(menu) {
     });
   });
 
-  const addDocument = concernKey => {
-    const input = menu.querySelector(`.concern-doc-input[data-concern="${concernKey}"]`);
-    if (!input) return;
-    const value = input.value.trim();
-    if (!value) return;
-    const opts = getExtraConcernOptions(concernKey);
-    if (!Array.isArray(opts.documentList)) opts.documentList = [];
-    const norm = normalizeDocument(value);
-    if (!opts.documentList.includes(norm)) opts.documentList.push(norm);
-    renderPreviewConcernBar();
-    updatePreview();
-  };
-
-  menu.querySelectorAll(".concern-doc-add").forEach(btn => {
-    btn.addEventListener("click", e => {
-      e.stopPropagation();
-      addDocument(btn.dataset.concern);
-    });
-  });
   menu.querySelectorAll(".concern-doc-input").forEach(input => {
-    input.addEventListener("keydown", e => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        addDocument(input.dataset.concern);
-      }
+    const wrap = input.closest(".doc-input-row").parentElement;
+    wireDocumentPicker(input, wrap.querySelector(".concern-doc-add"), wrap.querySelector(".concern-doc-chips"), doc => {
+      const opts = getExtraConcernOptions(input.dataset.concern);
+      if (!Array.isArray(opts.documentList)) opts.documentList = [];
+      if (!opts.documentList.includes(doc)) opts.documentList.push(doc);
+      renderPreviewConcernBar();
+      updatePreview();
     });
   });
   menu.querySelectorAll(".concern-doc-remove").forEach(btn => {
@@ -6308,6 +6351,7 @@ function selectTemplate(id) {
   appState.showTatOptions = false;
   appState.updateDateOffset = 10;
   appState.tatDays = 10;
+  appState.insurerException = false;
   appState.extraNoteActive = false;
   appState.extraNoteText = "";
   appState.extraConcerns = {};
@@ -6341,7 +6385,7 @@ function selectTemplate(id) {
     appState.sectionSelections = { ...tpl.defaultSelections };
     appState.nameCorrectionDocs = [];
     appState.documents = [
-      "RC (REGISTRATION CERTIFICATE)",
+      "REGISTRATION CERTIFICATE",
       "AADHAAR CARD",
       "PAN CARD",
       "PROPOSAL FORM"
@@ -6460,22 +6504,35 @@ function mailClipboardText(preview) {
 }
 
 // Serialize writes and skip outdated drafts during rapid typing or template changes.
-function writeMailClipboard(text) {
+function writeMailClipboard(text, html = "") {
   const version = ++clipboardVersion;
   clipboardQueue = clipboardQueue.then(async () => {
     if (version !== clipboardVersion) return null;
+    if (html && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([text], { type: "text/plain" }),
+          "text/html": new Blob([html], { type: "text/html" })
+        })]);
+        return version === clipboardVersion ? true : null;
+      } catch {
+        if (version !== clipboardVersion) return null;
+      }
+    }
+    if (html && copyWithoutMovingFocus(text, html)) return true;
     try {
       await navigator.clipboard.writeText(text);
       return version === clipboardVersion ? true : null;
     } catch {
       if (version !== clipboardVersion) return null;
-      return copyWithoutMovingFocus(text);
+      return copyWithoutMovingFocus(text, html);
     }
   });
   return clipboardQueue;
 }
 
 function autoCopyPreview(preview) {
+  if (!document.getElementById("autoCopyMail").checked) return;
   if (!appState.activeTemplateId || preview === lastAutoPreview) return;
   lastAutoPreview = preview;
   copyPreview(preview, true);
@@ -6493,7 +6550,8 @@ async function copyPreview(preview, automatic) {
     setCopyButtonsCopied(false);
     return;
   }
-  const success = await writeMailClipboard(text);
+  const html = text.split("\n").map(line => formatMailLine(line)).join("<br>");
+  const success = await writeMailClipboard(text, html.includes("<strong") ? html : "");
   if (success === null) return;
   clearTimeout(copyMailFeedbackTimeout);
   setCopyButtonsCopied(success);
@@ -6558,13 +6616,14 @@ async function copyDoubleDeductionSubject() {
   }
 }
 
-function copyWithoutMovingFocus(text) {
+function copyWithoutMovingFocus(text, html = "") {
   // Keep the typing cursor and contenteditable selection in place.
   let copied = false;
   function handleCopy(event) {
     if (!event.clipboardData) return;
     event.preventDefault();
     event.clipboardData.setData("text/plain", text);
+    if (html) event.clipboardData.setData("text/html", html);
     copied = true;
   }
   document.addEventListener("copy", handleCopy, true);
@@ -7067,7 +7126,57 @@ async function copyBajajWord() {
 /* =========================================================
    INITIALIZE
    ========================================================= */
+function initMailTab() {
+  const button = document.getElementById("mailTabBtn");
+  const auto = document.getElementById("autoCopyMail");
+  const url = new URL(window.location.href);
+  if (url.hash === "#reference-mail") {
+    auto.checked = false;
+    document.title = "Reference Mail | PB Mail Helper";
+    button.textContent = "\u00d7";
+    button.title = "Close reference tab and return to main mail";
+    button.setAttribute("aria-label", button.title);
+    button.addEventListener("click", () => {
+      if (window.parent === window) {
+        window.close();
+        return;
+      }
+      window.parent.postMessage("close-reference-mail", "*");
+    });
+    return;
+  }
+
+  button.addEventListener("click", () => {
+    // Opening Extra Note on return must not overwrite the copied selection.
+    if (auto.checked) {
+      auto.checked = false;
+      auto.dispatchEvent(new Event("change"));
+    }
+    url.hash = "reference-mail";
+    // Leave the original editor mounted, including unsaved text and scroll position.
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden";
+    const frame = document.createElement("iframe");
+    frame.title = "Reference Mail";
+    frame.style.cssText = "display:block;width:100%;height:100%;border:0";
+    frame.src = url.href;
+    dialog.appendChild(frame);
+    document.body.appendChild(dialog);
+    const onMessage = event => {
+      if (event.source === frame.contentWindow && event.data === "close-reference-mail") dialog.close();
+    };
+    window.addEventListener("message", onMessage);
+    dialog.addEventListener("close", () => {
+      window.removeEventListener("message", onMessage);
+      dialog.remove();
+      button.focus({ preventScroll: true });
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
 function init() {
+  initMailTab();
   // Always start with no selected template and no preview on a fresh page load.
   appState.activeTemplateId = null;
   appState.emailFolderOpen = false;
@@ -7148,7 +7257,7 @@ function init() {
 
   // Click the blue header to return to the main mail-search page.
   document.getElementById("appHeader").addEventListener("click", e => {
-    if (appState.isFloating || e.target.closest(".header-actions, #privateNotesTrigger, #ownerDetailsBtn, #vahanBtn")) return;
+    if (appState.isFloating || e.target.closest(".header-actions, #privateNotesTrigger, #ownerDetailsBtn, #vahanBtn, #mailTabBtn")) return;
     returnToMailSearch();
   });
 
@@ -7158,6 +7267,15 @@ function init() {
   // Action buttons
   document.getElementById("resetBtn").addEventListener("click", resetTemplate);
   document.getElementById("resetTopBtn").addEventListener("click", resetTemplate);
+  document.getElementById("autoCopyMail").addEventListener("change", event => {
+    lastAutoPreview = null;
+    if (!event.target.checked) {
+      ++clipboardVersion;
+      setCopyButtonsCopied(false);
+      return;
+    }
+    autoCopyPreview(appState.previewEditing ? document.getElementById("previewCard").innerText : buildPreview());
+  });
   document.getElementById("copyBtn").addEventListener("click", copyMail);
   const copyTopBtn = document.getElementById("copyTopBtn");
   copyTopBtn.addEventListener("click", copyMail);
