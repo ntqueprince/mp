@@ -36,7 +36,9 @@ const appState = {
 /* =========================================================
    DOCUMENT NAME NORMALIZATION MAP (for RF template)
    ========================================================= */
+const CUSTOMER_FORM = "CUSTOMER OPTION FORM";
 const DOC_MAP = [
+  { keys: ["cof", "customer option form"], out: CUSTOMER_FORM },
   { keys: ["rc", "registration certificate"], out: "REGISTRATION CERTIFICATE" },
   { keys: ["aadhar", "aadhaar", "adhar", "aadhr", "adhaar", "aadhar card", "aadhaar card"], out: "AADHAAR CARD" },
   { keys: ["pan", "pan card"], out: "PAN CARD" },
@@ -754,6 +756,24 @@ const mailTemplates = [
 
   /* ---------- UNNAMED PASSENGER COVER ---------- */
   {
+    id: "commercial_passenger_coverage",
+    header: "UNNAMED PASSENGER COVER - COMMERCIAL VEHICLE",
+    description: "Explain third-party passenger coverage as confirmed by the insurer",
+    keywords: ["commercial passenger", "commercial vehicle", "pcv", "unnamed passenger", "third party", "third-party", "tp cover", "passenger carrying vehicle"],
+    type: "fixed",
+    body: [
+      "Greetings from PolicyBazaar.com!",
+      "",
+      "This is with reference to your request for the addition of unnamed passenger cover.",
+      "",
+      "We would like to inform you that, as per the insurer, since your vehicle is a commercial passenger-carrying vehicle, the legal liability towards passengers travelling in the vehicle is covered under the applicable Third-Party insurance policy, subject to its terms and conditions.",
+      "",
+      "In case you have purchased a Standalone Own Damage (SAOD) policy, the aforementioned liability falls under your separate Third-Party insurance policy and is not covered under the SAOD policy.",
+      "",
+      "Please note that the standard unnamed passenger personal accident cover applicable to private cars is not applicable to commercial passenger-carrying vehicles."
+    ].join("\n")
+  },
+  {
     id: "unnamed_passenger_cover",
     header: "UNNAMED PASSENGER COVER",
     description: "Ask customer to confirm PA cover option for unnamed passengers",
@@ -1123,7 +1143,7 @@ const mailTemplates = [
     keywords: ["variant", "mmv", "correct mmv", "subtype", "vehicle subtype", "vehicle subtype confirmation", "confirm variant", "confirm subtype", "snapshot", "make model variant", "vehicle variant", "variant confirmation", "correct variant"],
     type: "hybrid",
     defaultSelections: {
-      documents: false,
+      documents: true,
       tat: true,
       charges: true,
       originalCopy: true
@@ -3088,6 +3108,10 @@ function buildVehicleSubtypeConfirmation() {
     parts.push(...docDetails);
   }
 
+  if (s.documents && formattedDocs.some(doc => doc.endsWith(CUSTOMER_FORM))) {
+    parts.push("Please find the Customer Option Form attached to this email. Kindly complete the form and send it back by replying to this email.");
+  }
+
   parts.push("Kindly confirm the correct vehicle subtype from the attached snapshot.");
 
   if (s.tat !== false) {
@@ -4017,6 +4041,14 @@ function renderVehicleSubtypeConfirmationControls(host) {
   // Documents & Details Group
   const docGrp = createGroup("📄 Documents & Details");
   renderDocumentsAndDetailsControls(docGrp);
+  if (s.documents) {
+    docGrp.appendChild(createToggleRow("Customer Option Form", "Include this form in the document list", appState.documents.includes(CUSTOMER_FORM), val => {
+      appState.documents = appState.documents.filter(doc => doc !== CUSTOMER_FORM);
+      if (val) appState.documents.unshift(CUSTOMER_FORM);
+      renderControls();
+      updatePreview();
+    }));
+  }
   host.appendChild(docGrp);
   if (s.documents) wireDocInputEvents();
 
@@ -4419,6 +4451,7 @@ function wireDocumentPicker(input, btn, chips, onAdd) {
       <button type="button" class="doc-rec-btn" data-doc="pan">PAN</button>
       <button type="button" class="doc-rec-btn" data-doc="rc">RC</button>
       <button type="button" class="doc-rec-btn" data-doc="pyp">PYP</button>
+      <button type="button" class="doc-rec-btn" data-doc="cof">CUSTOMER OPTION FORM</button>
       <button type="button" class="doc-rec-btn" data-doc="ncb">NCB</button>
     </div>
     <div class="doc-modifiers">
@@ -4479,7 +4512,8 @@ function wireDocInputEvents(nameCorrection = false) {
     if (appState.activeTemplateId === "m_parivahan_mail") {
       appState.sectionSelections.showExactDate = false;
     }
-    render(chips);
+    if (!nameCorrection && appState.activeTemplateId === "vehicle_subtype_confirmation" && doc === CUSTOMER_FORM) renderControls();
+    else render(chips);
     updatePreview();
   });
   render(chips);
@@ -6392,6 +6426,7 @@ function selectTemplate(id) {
     ];
   } else if (tpl.defaultSelections) {
     appState.sectionSelections = { ...tpl.defaultSelections };
+    if (tpl.id === "vehicle_subtype_confirmation") appState.documents = [CUSTOMER_FORM];
     if (tpl.id === "refund_done") {
       appState.workingDays = tpl.defaultSelections.workingDays || 7;
     }
