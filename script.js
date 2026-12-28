@@ -99,24 +99,33 @@ const EXTRA_CONCERN_DEFAULTS = {
   }
 };
 
+function documentTitle(text) {
+  return text.replace(/\bNO CLAIM BONUS CERTIFICATE\b/gi, "Ncb Certificate")
+    .replace(/\S+[@.]\S+|\b[A-Za-z]+\b/g, (word, index) => {
+      if (/[.@]/.test(word)) return word;
+      if (index && /^(and|or|with|of|the|in|to|for|from|as|per|on|by|a|an)$/i.test(word)) {
+        return word.toLowerCase();
+      }
+      return word[0].toUpperCase() + word.slice(1).toLowerCase();
+    });
+}
+
 function normalizeDocument(raw) {
   if (!raw) return "";
-  const original = raw.trim();
-  const lowerRaw = original.toLowerCase();
-
-  // Normalize each document name but retain the connector the user typed.
-  // Example: "pan and aadhar" → "PAN CARD AND AADHAAR CARD".
-  const connectorMatch = original.match(/\s+(or|and)\s+|\s*\/\s*/i);
-  if (connectorMatch) {
-    const connector = connectorMatch[0].trim() === "/"
-      ? " / "
-      : ` ${connectorMatch[1].toUpperCase()} `;
-    const parts = original.split(/\s+or\s+|\s+and\s+|\s*\/\s*/i);
-    const normalizedParts = parts.map(part => normalizeSingleDocument(part)).filter(Boolean);
-    return normalizedParts.join(connector);
+  // Keep each separator in place so alternatives remain optional in mixed lists.
+  const parts = raw.trim().split(/(\band\b|\bor\b|[,;/&])/i);
+  let result = "";
+  let separator = "";
+  for (let i = 0; i < parts.length; i += 2) {
+    const doc = normalizeSingleDocument(parts[i].trim());
+    if (doc) {
+      result += (result ? separator : "") + doc;
+      separator = "";
+    }
+    const token = parts[i + 1];
+    if (token) separator += /[,;]/.test(token) ? token + " " : " " + token.toUpperCase() + " ";
   }
-
-  return normalizeSingleDocument(original);
+  return result.replace(/ +/g, " ");
 }
 
 function normalizeSingleDocument(raw) {
@@ -130,6 +139,7 @@ function normalizeSingleDocument(raw) {
 
   for (const item of DOC_MAP) {
     for (const docKey of item.keys) {
+      if (docKey === "rto" && /\brto stamp(?:ed)?\b/.test(key)) continue;
       const normalizedDocKey = docKey.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
       if (!normalizedDocKey) continue;
       const pattern = new RegExp(`(^|\\s)${escapeRegExp(normalizedDocKey)}(\\s|$)`);
@@ -1282,7 +1292,7 @@ function buildPreview() {
         const { showDocumentName, documentName } = appState.fieldValues;
         const name = showDocumentName === false ? "" : documentName?.trim();
         baseText = "Greetings from PolicyBazaar.com!\n\n" + (name
-          ? `Please find your ${name} attached for your reference.`
+          ? `Please find your ${documentTitle(name)} attached for your reference.`
           : "Please find the attached document for your reference.");
         break;
       }
@@ -1754,7 +1764,7 @@ function formatDetailsList(raw) {
       .replace(/^\d+[\.\)]\s*/, "")
       .trim();
     clean = expandAbbreviations(clean);
-    return "\u2022 " + clean.toUpperCase();
+    return "\u2022 " + documentTitle(clean);
   }).join("\n");
 }
 
@@ -1789,14 +1799,14 @@ function buildDocumentsAndDetailsText({
     for (const d of formattedDocs) docBlock += "\n\u2022 " + d;
     parts.push(docBlock);
     parts.push("Please also share/provide the following details:\n\n" + formattedDetails);
-    if (proposalFormNote && formattedDocs.includes("PROPOSAL FORM")) {
+    if (proposalFormNote && formattedDocs.includes("Proposal Form")) {
       parts.push("We request you to kindly fill and share the attached Proposal Form to proceed further with your request.");
     }
   } else if (hasDocs) {
     let docBlock = "We kindly request you to share the following documents to proceed further with your request:\n";
     for (const d of formattedDocs) docBlock += "\n\u2022 " + d;
     parts.push(docBlock);
-    if (proposalFormNote && formattedDocs.includes("PROPOSAL FORM")) {
+    if (proposalFormNote && formattedDocs.includes("Proposal Form")) {
       parts.push("We request you to kindly fill and share the attached Proposal Form to proceed further with your request.");
     }
   } else if (hasDetails) {
@@ -1927,7 +1937,7 @@ function buildExtraConcernText() {
     const items = [];
     if (opts.documents && Array.isArray(opts.documentList)) {
       opts.documentList.forEach(doc => {
-        if (doc) items.push(doc);
+        if (doc) items.push(documentTitle(doc));
       });
     }
     if (opts.details && (opts.detailsText || "").trim()) {
@@ -2191,7 +2201,7 @@ function buildOwnershipTransfer() {
       "",
       "Documents Required:\n" +
       (appState.nameCorrectionDocs && appState.nameCorrectionDocs.length > 0
-        ? appState.nameCorrectionDocs.map(d => `\u2022 ${d}`).join("\n")
+        ? appState.nameCorrectionDocs.map(d => `\u2022 ${documentTitle(d)}`).join("\n")
         : "\u2022 Clear copy of the vehicle's Registration Certificate\n\u2022 Insured's ID proof (Aadhaar Card / PAN Card) reflecting the correct spelling of the name") + "\n\n" +
       "Details Required:\n" +
       "\u2022 Exact spelling of the Insured's Name to be corrected"
@@ -2552,18 +2562,34 @@ function expandAbbreviations(str) {
 }
 
 /* ---------- REQUEST CLOSURE ---------- */
+function splitClosureConcerns(raw) {
+  // Split before expansion because MMV itself contains a comma and an ampersand.
+  return raw.split(/[,;&+\r\n]|(?<!\d)\/|\band\b/i).map(s => s.trim()).filter(Boolean);
+}
+
 function polishConcern(raw) {
-  let clean = raw.trim().toLowerCase();
-  if (!clean) return "";
+  const items = splitClosureConcerns(raw);
+  const labels = new Set();
+  for (const item of items) {
+    const label = polishSingleConcern(item);
+    if (!label) return expandAbbreviations(raw);
+    labels.add(label);
+  }
+  if (!labels.size) return raw;
+  return new Intl.ListFormat("en", { type: "conjunction" }).format(labels);
+}
 
-  // Expand abbreviations
-  clean = expandAbbreviations(clean);
+function polishSingleConcern(raw) {
+  const expandedRaw = expandAbbreviations(raw);
+  const clean = expandedRaw.toLowerCase();
+  if (clean.split(/\s+/).length > 8 || raw.length > 50) return null;
 
-  let expandedRaw = expandAbbreviations(raw);
-
-  const words = clean.split(/\s+/);
-  if (words.length > 8 || raw.length > 50) {
-    return expandedRaw;
+  if (/\bno claim bonus\b/.test(clean)) {
+    if (/\b(cert|certificate|certifiace)\b/.test(clean)) return "Ncb Certificate";
+    if (/\b(confirmation|confirmaton|letter|latter)\b/.test(clean)) return "Ncb Confirmation Letter";
+  }
+  if (/\badd?[- ]?ons?\b/.test(clean)) {
+    return /\b(cancel|cancellation|removal|remove)\b/.test(clean) ? "Add-on cancellation" : "Add-ons";
   }
 
   const mappings = [
@@ -2572,12 +2598,13 @@ function polishConcern(raw) {
     { keys: ["address", "addr"], label: "Address update" },
     { keys: ["nominee"], label: "Nominee details update" },
     { keys: ["cancellation", "cancel"], label: "Policy cancellation" },
-    { keys: ["mobile", "phone", "contact", "number"], label: "Mobile number update" },
+    { keys: ["mobile", "phone", "contact"], label: "Mobile number update" },
     { keys: ["email", "mail"], label: "Email ID update" },
     { keys: ["name", "owner name"], label: "Name correction" },
     { keys: ["chassis"], label: "Chassis number correction" },
     { keys: ["engine"], label: "Engine number correction" },
     { keys: ["reg", "registration", "vehicle number"], label: "Registration number correction" },
+    { keys: ["number"], label: "Mobile number update" },
     { keys: ["model", "variant", "make", "mmv", "mv"], label: "Make, Model & Variant correction" },
     { keys: ["pyp", "previous year", "previous policy"], label: "Previous policy details update" },
     { keys: ["gender"], label: "Gender correction" },
@@ -2587,7 +2614,7 @@ function polishConcern(raw) {
     { keys: ["compulsory personal accident", "personal accident"], label: "Compulsory Personal Accident (CPA) cover update" }
   ];
   for (const m of mappings) {
-    if (m.keys.some(k => clean.includes(k))) {
+    if (m.keys.some(k => new RegExp(`\\b${k}\\b`).test(clean))) {
       return m.label;
     }
   }
@@ -2622,7 +2649,7 @@ function buildClosure() {
       if (warningActive) {
         closureParagraph = `We would like to inform you that, as per the telephonic conversation regarding your query/request for ${polished}, we are proceeding with the closure of this request for now.`;
       } else {
-        closureParagraph = `We would like to inform you that, as per the telephonic conversation regarding your query/request for ${polished}, we are proceeding with the closure of this request as the necessary details have been shared and you do not wish to proceed further.`;
+        closureParagraph = `We would like to inform you that, as per the telephonic conversation regarding your query/request for ${polished}, we are proceeding with the closure of this request as the necessary details have been shared and you do not wish to proceed further as of now.`;
       }
     } else {
       if (warningActive) {
@@ -2828,7 +2855,7 @@ function buildSbiOt() {
       ? "Documents Required:\n" + formattedDocs.map(d => `• ${d}`).join("\n") + "\n\n"
       : "";
     const nameDocs = appState.nameCorrectionDocs?.length > 0
-      ? appState.nameCorrectionDocs.map(d => `• ${d}`).join("\n")
+      ? appState.nameCorrectionDocs.map(d => `• ${documentTitle(d)}`).join("\n")
       : "• Clear copy of the vehicle's Registration Certificate\n• Insured's ID proof (Aadhaar Card / PAN Card) reflecting the correct spelling of the name";
     parts.push(
       "",
@@ -3108,7 +3135,7 @@ function buildVehicleSubtypeConfirmation() {
     parts.push(...docDetails);
   }
 
-  if (s.documents && formattedDocs.some(doc => doc.endsWith(CUSTOMER_FORM))) {
+  if (s.documents && formattedDocs.some(doc => doc.endsWith(documentTitle(CUSTOMER_FORM)))) {
     parts.push("Please find the Customer Option Form attached to this email. Kindly complete the form and send it back by replying to this email.");
   }
 
@@ -3299,7 +3326,7 @@ function renderControls() {
   renderExtraNoteControls(host);
 }
 
-const attachmentNames = ["No Claim Bonus Certificate", "No Claim Bonus Confirmation", "CPA"];
+const attachmentNames = ["Ncb Certificate", "No Claim Bonus Confirmation", "CPA"];
 
 function renderSendDocumentControls(host) {
   const fields = appState.fieldValues;
@@ -4307,9 +4334,9 @@ function getFormattedDocuments() {
   const target = "ADDRESS PROOF REFLECTING THE EXACT SAME ADDRESS TO BE UPDATED";
   return appState.documents.map(d => {
     if (d === target && s.kycAddressOption) {
-      return "ADDRESS PROOF WITH SAME ADDRESS OR YOU WANT US TO PROCEED WITH THE ADDRESS MENTIONED IN THE KYC DOCUMENTS SHARED BY YOU";
+      return documentTitle("ADDRESS PROOF WITH SAME ADDRESS OR YOU WANT US TO PROCEED WITH THE ADDRESS MENTIONED IN THE KYC DOCUMENTS SHARED BY YOU");
     }
-    return d;
+    return documentTitle(d);
   });
 }
 
@@ -4468,7 +4495,7 @@ function wireDocumentPicker(input, btn, chips, onAdd) {
     dateButton.addEventListener("click", () => {
       appState.sectionSelections.details = true;
       const current = (appState.manualText || "").trim();
-      if (!formatDetailsList(current).split("\n").some(line => line.endsWith("REGISTRATION CERTIFICATE TRANSFER DATE"))) {
+      if (!formatDetailsList(current).split("\n").some(line => line.endsWith("Registration Certificate Transfer Date"))) {
         appState.manualText = (current ? current + "\n" : "") + "RC Transfer Date";
       }
       renderControls();
@@ -4526,7 +4553,7 @@ function renderDocChips(host) {
     const chip = document.createElement("span");
     chip.className = "doc-chip";
     const txt = document.createElement("span");
-    txt.textContent = d;
+    txt.textContent = documentTitle(d);
     const rm = document.createElement("button");
     rm.type = "button";
     rm.setAttribute("aria-label", "Remove " + d);
@@ -4559,7 +4586,7 @@ function renderNameDocChips(host) {
     const chip = document.createElement("span");
     chip.className = "doc-chip";
     const txt = document.createElement("span");
-    txt.textContent = d;
+    txt.textContent = documentTitle(d);
     const rm = document.createElement("button");
     rm.type = "button";
     rm.setAttribute("aria-label", "Remove " + d);
@@ -5271,15 +5298,59 @@ function renderClosureControls(host) {
     lbl.textContent = "Additional Information";
     const ta = document.createElement("textarea");
     ta.className = "text-area";
-    ta.placeholder = "Add additional information...";
+    ta.placeholder = "Type concerns (e.g. NCB and MMV) or choose below";
     ta.value = appState.manualText;
     ta.rows = 4;
+    const suggestions = document.createElement("div");
+    suggestions.className = "chip-select";
+    suggestions.style.marginTop = "8px";
+    const topics = ["Ncb Certificate", "Ncb Confirmation Letter", "Policy Cancellation",
+      "Add-ons", "Add-on Cancellation", "NCB Update", "MMV", "Ownership Transfer"];
+    for (const topic of topics) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "chip-opt";
+      button.textContent = topic;
+      button.addEventListener("click", (event) => {
+        if (button.classList.contains("active")) {
+          if (event.detail === 0) removeTopic();
+          return;
+        }
+        ta.value = [ta.value.trimEnd(), topic].filter(Boolean).join("\n");
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        ta.scrollTop = ta.scrollHeight;
+      });
+      function removeTopic() {
+        const label = polishSingleConcern(topic);
+        ta.value = ta.value.split("\n").flatMap(line => {
+          const items = splitClosureConcerns(line);
+          const remaining = items.filter(item => polishSingleConcern(item) !== label);
+          if (remaining.length === items.length) return [line];
+          return remaining.length ? [remaining.join(", ")] : [];
+        }).join("\n");
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      button.addEventListener("dblclick", removeTopic);
+      suggestions.appendChild(button);
+    }
+    function syncSuggestions() {
+      const selected = new Set(splitClosureConcerns(ta.value).map(polishSingleConcern));
+      for (const button of suggestions.children) {
+        const active = selected.has(polishSingleConcern(button.textContent));
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+        button.title = active ? "Double-click to remove" : "Click to add";
+      }
+    }
+    syncSuggestions();
     ta.addEventListener("input", () => {
       appState.manualText = ta.value;
+      syncSuggestions();
       updatePreview();
     });
     grp.appendChild(lbl);
     grp.appendChild(ta);
+    grp.appendChild(suggestions);
 
     const rm = document.createElement("button");
     rm.type = "button";
@@ -6090,6 +6161,13 @@ function getPreviewBadges(line) {
 function formatMailLine(line, content = line) {
   const bold = value => '<strong style="font-weight:700">' + escapeHTML(value) + '</strong>';
   if (line.trim() === EXCEPTION_NOTE) return bold(content);
+  if (appState.activeTemplateId === "send_document") {
+    const attachment = content.match(/^(Please find your )(.+)( attached for your reference\.)$/);
+    if (attachment) return attachment[1] + bold(attachment[2]) + attachment[3];
+  }
+  if (appState.activeTemplateId === "request_closure" && content.includes("regarding your query/request for ")) {
+    return escapeHTML(content).replace(/\bNcb (?:Certificate|Confirmation Letter)\b/g, bold);
+  }
   const trimmed = line.trimStart();
   const step = /^\d+[.)]\s+/.test(trimmed);
   const inspection = ["video_inspection", "two_w_video_inspection"].includes(appState.activeTemplateId);
@@ -6274,7 +6352,7 @@ function renderExtraConcernSettings(key) {
     const opts = getExtraConcernOptions("cancellation");
     const docs = Array.isArray(opts.documentList) ? opts.documentList : [];
     const chips = docs.map((doc, idx) => `<span class="doc-chip concern-doc-chip">
-      <span>${escapeHTML(doc)}</span>
+      <span>${escapeHTML(documentTitle(doc))}</span>
       <button type="button" class="concern-doc-remove" data-concern="cancellation" data-index="${idx}" aria-label="Remove ${escapeHTML(doc)}">x</button>
     </span>`).join("");
     return `<div class="concern-settings-panel">
@@ -7365,7 +7443,7 @@ function init() {
       // Keep document chips in sync when their corresponding preview bullet is removed.
       documentLists.forEach(list => {
         if (!Array.isArray(list)) return;
-        const documentIndex = list.indexOf(documentToDelete);
+        const documentIndex = list.findIndex(doc => documentTitle(doc) === documentToDelete);
         if (documentIndex !== -1) {
           list.splice(documentIndex, 1);
           removedFromControls = true;
@@ -7375,8 +7453,7 @@ function init() {
       if (!removedFromControls && appState.manualText) {
         const rawLines = appState.manualText.split(/\r?\n/);
         const matchIdx = rawLines.findIndex(l => {
-          const c = l.replace(/^[\u2022\u25cf\-\*]\s*/, "").replace(/^\d+[\.\)]\s*/, "").trim().toUpperCase();
-          return c === documentToDelete;
+          return formatDetailsList(l).split("\n").includes(lineToDelete);
         });
         if (matchIdx !== -1) {
           rawLines.splice(matchIdx, 1);
