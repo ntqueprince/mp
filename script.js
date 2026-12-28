@@ -892,7 +892,7 @@ const mailTemplates = [
     id: "request_closure",
     header: "REQUEST CLOSURE",
     description: "Close request after telephonic conversation",
-    keywords: ["close request", "request close", "closing request", "closure", "close ticket", "ticket close", "call discussion", "telephonic conversation", "as discussed", "case close", "request closure"],
+    keywords: ["close request", "request close", "closing request", "closure", "close ticket", "ticket close", "call discussion", "telephonic conversation", "as discussed", "case close", "request closure", "temporary closure", "documents pending", "docs pending", "reopen"],
     type: "dynamic"
   },
   /* ---------- DUPLICATE MAIL ---------- */
@@ -2579,61 +2579,77 @@ function polishConcern(raw) {
   return new Intl.ListFormat("en", { type: "conjunction" }).format(labels);
 }
 
+// Match entire concerns so a word like "transfer" cannot override its context.
+const closureTopics = [
+  [/^(?:contact )?e-?mail(?: address| id)?$/, "Email ID update"],
+  [/^(?:rc|registration certificate) copy$/, "Registration Certificate copy"],
+  [/^(?:rc|registration certificate) transfer date$/, "Registration Certificate transfer date"],
+  [/^(?:rc|registration certificate) transfer$/, "Registration Certificate transfer"],
+  [/^(?:reg|registration) date$/, "Registration date"],
+  [/^bank transfer$/, "Bank transfer"],
+  [/^refund transfer$/, "Refund transfer"],
+  [/^name transfer$/, "Name transfer"],
+  [/^engine protection(?: cover)?$/, "Engine protection cover"],
+  [/^(?:cpa|compulsory personal accident)(?: cover)? cancellation$/, "CPA cover cancellation"],
+  [/^(?:ncb|no claim bonus) transfer$/, "No Claim Bonus transfer"],
+  [/^(?:pyp|previous year policy|previous policy) copy$/, "Previous Year Policy copy"],
+  [/^(?:ncb|no claim bonus) (?:cert|certificate|certifiace)$/, "Ncb Certificate"],
+  [/^(?:ncb|no claim bonus) (?:(?:confirmation|confirmaton) )?(?:letter|latter)$/, "Ncb Confirmation Letter"],
+  [/^(?:ncb|no claim bonus) (?:confirmation|confirmaton)$/, "Ncb Confirmation Letter"],
+  [/^(?:ncb|no claim bonus)(?: update)?$/, "No Claim Bonus update"],
+  [/^(?:add?[- ]?ons? (?:cancel|cancellation|removal)|(?:cancel|cancellation|remove|removal)(?: of)? add?[- ]?ons?)$/, "Add-on cancellation"],
+  [/^add?[- ]?ons?$/, "Add-ons"],
+  [/^(?:rsa|roadside assistance)(?: reimbursement)?$/, "Roadside Assistance (RSA) reimbursement"],
+  [/^(?:address|addr)$/, "Address update"],
+  [/^nominee(?: details)?$/, "Nominee details update"],
+  [/^(?:(?:policy )?cancel(?:lation)?|cancel policy)$/, "Policy cancellation"],
+  [/^(?:mobile|phone|contact)(?: number| no| num)?$/, "Mobile number update"],
+  [/^mail$/, "Email ID update"],
+  [/^(?:owner |insured )?name$/, "Name correction"],
+  [/^chassis(?: number| no| num)?$/, "Chassis number correction"],
+  [/^engine(?: number| no| num)?$/, "Engine number correction"],
+  [/^(?:(?:vehicle )?(?:reg|registration)(?: number| no| num)?|vehicle (?:number|no|num))$/, "Registration number correction"],
+  [/^(?:model|variant|make|mmv|mv)$/, "Make, Model & Variant correction"],
+  [/^(?:pyp|previous year(?: policy)?|previous policy)$/, "Previous policy details update"],
+  [/^gender$/, "Gender correction"],
+  [/^(?:dob|date of birth)$/, "Date of birth correction"],
+  [/^(?:ot|ownership(?: transfer)?|transfer of ownership)$/, "Ownership Transfer"],
+  [/^(?:tp|third[- ]party)$/, "Third-Party details update"],
+  [/^(?:cpa|(?:compulsory )?personal accident)(?: cover)?$/, "Compulsory Personal Accident (CPA) cover update"]
+];
+
 function polishSingleConcern(raw) {
-  const expandedRaw = expandAbbreviations(raw);
-  const clean = expandedRaw.toLowerCase();
-  if (clean.split(/\s+/).length > 8 || raw.length > 50) return null;
-
-  if (/\bno claim bonus\b/.test(clean)) {
-    if (/\b(cert|certificate|certifiace)\b/.test(clean)) return "Ncb Certificate";
-    if (/\b(confirmation|confirmaton|letter|latter)\b/.test(clean)) return "Ncb Confirmation Letter";
+  const clean = raw.trim().toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "")
+    .replace(/\breg(?:n|i?st[a-z]{1,7}ion)\b(?=\s+(?:number|no|num)\b)/g, "registration");
+  for (const [pattern, label] of closureTopics) {
+    if (pattern.test(clean) || clean === label.toLowerCase()) return label;
   }
-  if (/\badd?[- ]?ons?\b/.test(clean)) {
-    return /\b(cancel|cancellation|removal|remove)\b/.test(clean) ? "Add-on cancellation" : "Add-ons";
-  }
-
-  const mappings = [
-    { keys: ["rsa", "roadside assistance"], label: "Roadside Assistance (RSA) reimbursement" },
-    { keys: ["ncb", "no claim bonus"], label: "No Claim Bonus update" },
-    { keys: ["address", "addr"], label: "Address update" },
-    { keys: ["nominee"], label: "Nominee details update" },
-    { keys: ["cancellation", "cancel"], label: "Policy cancellation" },
-    { keys: ["mobile", "phone", "contact"], label: "Mobile number update" },
-    { keys: ["email", "mail"], label: "Email ID update" },
-    { keys: ["name", "owner name"], label: "Name correction" },
-    { keys: ["chassis"], label: "Chassis number correction" },
-    { keys: ["engine"], label: "Engine number correction" },
-    { keys: ["reg", "registration", "vehicle number"], label: "Registration number correction" },
-    { keys: ["number"], label: "Mobile number update" },
-    { keys: ["model", "variant", "make", "mmv", "mv"], label: "Make, Model & Variant correction" },
-    { keys: ["pyp", "previous year", "previous policy"], label: "Previous policy details update" },
-    { keys: ["gender"], label: "Gender correction" },
-    { keys: ["dob", "date of birth"], label: "Date of birth correction" },
-    { keys: ["ownership transfer", "ownership", "transfer"], label: "Ownership Transfer" },
-    { keys: ["third party", "third-party"], label: "Third-Party details update" },
-    { keys: ["compulsory personal accident", "personal accident"], label: "Compulsory Personal Accident (CPA) cover update" }
-  ];
-  for (const m of mappings) {
-    if (m.keys.some(k => new RegExp(`\\b${k}\\b`).test(clean))) {
-      return m.label;
-    }
-  }
-  return expandedRaw.replace(/\b\w/g, c => c.toUpperCase());
+  if (clean.split(" ").length > 8 || raw.length > 50) return null;
+  return expandAbbreviations(raw);
 }
 
 function buildClosure() {
   const manual = (appState.manualText || "").trim();
   const warningActive = appState.sectionSelections.claimWarning;
-
+  const temporary = appState.sectionSelections.temporaryClosure;
 
   let closureParagraph = "";
-  if (warningActive) {
+  if (temporary) {
+    const topic = manual ? " regarding " + polishConcern(manual) : "";
+    const requirements = (appState.fieldValues.pendingRequirements || "")
+      .split(/\r?\n/).map(line => line.trim().replace(/^[•*-]\s+/, "")).filter(Boolean);
+    closureParagraph = `As discussed over the phone${topic}, you need more time to provide the required documents. We are temporarily closing your request until we receive them.`;
+    if (requirements.length) {
+      closureParagraph += "\n\nPending requirements:\n" + requirements.map(item => "• " + item).join("\n");
+    }
+    closureParagraph += "\n\nPlease reply to this email with the required documents and details when they are ready so that we can reopen your case and continue processing your request.";
+  } else if (warningActive) {
     closureParagraph = `We would like to inform you that, as per the telephonic conversation, we are proceeding with the closure of this request for now.`;
   } else {
     closureParagraph = `We would like to inform you that, as per the telephonic conversation, we are proceeding with the closure of this request as your query has been addressed.`;
   }
 
-  if (manual) {
+  if (manual && !temporary) {
     const cleanLower = manual.toLowerCase();
     const isMapped = [
       "ncb", "no claim bonus", "address", "addr", "nominee", "cancellation", "cancel",
@@ -5371,6 +5387,35 @@ function renderClosureControls(host) {
   const optGrp = createGroup("Options");
 
   optGrp.appendChild(createToggleRow(
+    "Temporary Closure – Documents Pending",
+    "Ask the customer to reply to this email to reopen the case.",
+    !!s.temporaryClosure,
+    val => {
+      s.temporaryClosure = val;
+      renderControls();
+      updatePreview();
+    }
+  ));
+  if (s.temporaryClosure) {
+    const label = document.createElement("label");
+    label.className = "ctrl-label";
+    label.htmlFor = "pendingRequirements";
+    label.textContent = "Pending requirements (optional)";
+    const pending = document.createElement("textarea");
+    pending.id = label.htmlFor;
+    pending.className = "text-area";
+    pending.rows = 3;
+    pending.placeholder = "Enter one document or detail per line";
+    pending.value = appState.fieldValues.pendingRequirements || "";
+    pending.addEventListener("input", () => {
+      appState.fieldValues.pendingRequirements = pending.value;
+      updatePreview();
+    });
+    optGrp.appendChild(label);
+    optGrp.appendChild(pending);
+  }
+
+  optGrp.appendChild(createToggleRow(
     "Incorrect Details / Claim Warning",
     "Include warning that incorrect policy details may affect claim settlement",
     !!s.claimWarning,
@@ -6165,7 +6210,7 @@ function formatMailLine(line, content = line) {
     const attachment = content.match(/^(Please find your )(.+)( attached for your reference\.)$/);
     if (attachment) return attachment[1] + bold(attachment[2]) + attachment[3];
   }
-  if (appState.activeTemplateId === "request_closure" && content.includes("regarding your query/request for ")) {
+  if (appState.activeTemplateId === "request_closure" && (content.includes("regarding your query/request for ") || content.startsWith("As discussed over the phone regarding "))) {
     return escapeHTML(content).replace(/\bNcb (?:Certificate|Confirmation Letter)\b/g, bold);
   }
   const trimmed = line.trimStart();
