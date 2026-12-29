@@ -716,7 +716,7 @@ const mailTemplates = [
     description: "Standalone PA cover nominee details explanation",
     keywords: ["pa nominee", "standalone pa", "stand alone pa", "pa policy", "nominee pa", "nominee details", "separate pa", "pa copy", "personal accident nominee", "sa pa nominee", "cpa", "cpa correction", "cpa nominee", "cpa in progress"],
     type: "selectable",
-    defaultSelections: { cpaCorrectionInProgress: false }
+    defaultSelections: { cpaCorrectionInProgress: false, cpaNomineeAlreadyUpdated: false }
   },
 
   /* ---------- 13. RENEWAL CONTACT ---------- */
@@ -2115,6 +2115,16 @@ function buildRefund() {
 /* ---------- PA NOMINEE ---------- */
 function buildPaNominee() {
   const s = appState.sectionSelections;
+  if (s.cpaNomineeAlreadyUpdated) {
+    return [
+      "Greetings from PolicyBazaar.com!",
+      "This is with reference to your request to add a nominee to your vehicle insurance policy.",
+      "Nominee details are not required under your vehicle insurance policy.",
+      "Your Personal Accident (PA) cover was issued as a separate policy alongside your vehicle insurance.\nYour nominee details have already been updated in that PA policy.",
+      "Please find a copy of your PA policy attached for reference.",
+      "We appreciate your understanding."
+    ].join("\n\n");
+  }
   if (s.cpaCorrectionInProgress) {
     return [
       "Greetings from PolicyBazaar.com!",
@@ -4868,11 +4878,24 @@ function renderPaNomineeControls(host) {
   const s = appState.sectionSelections;
   const grp = createGroup("Options");
   grp.appendChild(createToggleRow(
+    "Separate CPA – Nominee Already Updated",
+    "Decline the vehicle policy update request. Attach the CPA policy copy before sending.",
+    !!s.cpaNomineeAlreadyUpdated,
+    val => {
+      s.cpaNomineeAlreadyUpdated = val;
+      if (val) s.cpaCorrectionInProgress = false;
+      renderControls();
+      updatePreview();
+    }
+  ));
+  grp.appendChild(createToggleRow(
     "CPA Correction in Progress",
     "Inform customer that CPA correction is ongoing & not required in vehicle policy",
     !!s.cpaCorrectionInProgress,
     val => {
       s.cpaCorrectionInProgress = val;
+      if (val) s.cpaNomineeAlreadyUpdated = false;
+      renderControls();
       updatePreview();
     }
   ));
